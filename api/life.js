@@ -4,6 +4,7 @@
 //        "report" (Go Deeper, double length), "ask" (a follow-up question about the activity).
 // Honesty rule: every source shown is a page Claude actually retrieved with web search in THIS request.
 // The 3-of-4 rule: every activity must show real science in at least 3 of the 4 boxes. Nothing is forced.
+// Research: Serper (SERPER_API_KEY) gathers the search results fast; without it, Claude searches the web itself.
 
 const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 const DAILY_LIMIT = parseInt(process.env.DAILY_LIVE_LIMIT || "40", 10);
@@ -192,7 +193,57 @@ async function anthropic(messages, maxSearches, maxTokens) {
   if (!r.ok) { const t = await r.text(); throw new Error("Anthropic API error " + r.status + ": " + t.slice(0, 300)); }
   return r.json();
 }
-async function callClaude(userPrompt, maxSearches, maxTokens) {
+// ---------- Serper (fast Google search). Used when SERPER_API_KEY is set in Vercel.
+// The search results are gathered in a second or two, then Claude writes from them (no slow built-in searching).
+// If Serper is missing or fails, the tool falls back to Claude's own web search, so it never breaks.
+async function serperOne(q, key) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch("https://google.serper.dev/search", {
+      method: "POST", headers: { "X-API-KEY": key, "content-type": "application/json" },
+      body: JSON.stringify({ q, num: 10, gl: "us", hl: "en" }), signal: ctl.signal
+    });
+    if (!r.ok) return [];
+    const j = await r.json();
+    return (j.organic || []).map(o => ({ url: o.link, title: o.title || "", snippet: o.snippet || "" })).filter(o => o.url);
+  } catch (e) { return []; } finally { clearTimeout(t); }
+}
+async function serperGather(queries) {
+  const key = String(process.env.SERPER_API_KEY || "").trim();
+  if (!key || !queries || !queries.length) return null;
+  const lists = await Promise.all(queries.slice(0, 4).map(q => serperOne(q, key)));
+  const seen = new Set(), strong = [], other = [];
+  for (const list of lists) for (const r of list) {
+    const n = normUrl(r.url); if (!n || seen.has(n)) continue;
+    seen.add(n); (isStrong(r.url) ? strong : other).push(r);
+  }
+  const picked = strong.slice(0, 12).concat(other.slice(0, Math.max(0, 6 - strong.length)));   // trusted sites first
+  return picked.length ? picked : null;
+}
+function searchQueries(mode, b) {
+  const act = String(b.activity || "").replace(/["<>]/g, " ").trim().slice(0, 100);
+  if (mode === "explain") return [act + " science physics", act + " chemistry biology how it works", act + " math measurements numbers"];
+  if (mode === "report") return [act + " science explained", act + " physics chemistry", act + " biology human body", act + " math formula example"];
+  if (mode === "ask") return [String(b.question || "").replace(/["<>]/g, " ").slice(0, 120) + " " + act, act + " science"];
+  return null;
+}
+
+async function callClaude(userPrompt, maxSearches, maxTokens, queries) {
+  const found = maxSearches > 0 ? await serperGather(queries) : null;
+  if (found) {
+    const retrieved = new Map(found.map(r => [normUrl(r.url), { url: r.url, title: r.title }]));
+    const list = found.map((r, i) => `[${i + 1}] ${r.title}\n${r.url}\n${r.snippet}`).join("\n\n");
+    const prompt = userPrompt.replace(/research (it )?with web_search( first)?( \([^)]*\))?/gi, "use the search results below") +
+      `\n\nSEARCH RESULTS (already gathered for you; you cannot search again). Base facts on these and on well-established science. In "sources", list ONLY pages from this list that support what you wrote, using their exact URLs:\n\n${list}`;
+    let text = "";
+    const data = await anthropic([{ role: "user", content: prompt }], 0, maxTokens);
+    for (const block of data.content || []) if (block.type === "text") text += block.text;
+    return { text, retrieved };
+  }
+  return callClaudeSearch(userPrompt, maxSearches, maxTokens);
+}
+
+async function callClaudeSearch(userPrompt, maxSearches, maxTokens) {
   const messages = [{ role: "user", content: userPrompt }];
   const retrieved = new Map();
   let finalText = "";
@@ -308,13 +359,13 @@ module.exports = async (req, res) => {
   try {
     const searches = { ideas: 0, explain: 3, report: 5, ask: 2 }[mode];
     const tokens = { ideas: 2500, explain: 6000, report: 9000, ask: 2500 }[mode];
-    let { text, retrieved } = await callClaude(modePrompt(mode, b), searches, tokens);
+    let { text, retrieved } = await callClaude(modePrompt(mode, b), searches, tokens, searchQueries(mode, b));
     let j = extractJson(text) || {};
     if (mode === "ideas") return res.status(200).json({ activities: cleanIdeas(j, b.exclude) });
     if (mode === "explain") {
       let out = cleanExplain(j, retrieved, level);
       if (!out) {   // one retry before giving up
-        ({ text, retrieved } = await callClaude(modePrompt(mode, b) + "\nRemember: 3 or 4 steps, all four boxes per step, at least 3 lenses across the activity.", 2, tokens));
+        ({ text, retrieved } = await callClaude(modePrompt(mode, b) + "\nRemember: 3 or 4 steps, all four boxes per step, at least 3 lenses across the activity.", 2, tokens, searchQueries(mode, b)));
         out = cleanExplain(extractJson(text) || {}, retrieved, level);
       }
       return out ? res.status(200).json(out) : res.status(502).json({ error: "Mr. Paul couldn't put that one together. Please try again or pick another activity." });
