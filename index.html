@@ -696,7 +696,7 @@ async function goDeeper() {
   const a = state.act, rb = $("#reportBox");
   if (state.report) { rb.scrollIntoView({ behavior: "smooth" }); return; }
   rb.innerHTML = "";
-  rb.append(el("div", { class: "report" }, el("div", { class: "loading" }, el("div", { class: "spin" }), el("p", { text: "Writing your full report. This takes about a minute..." }))));
+  rb.append(el("div", { class: "report" }, el("div", { class: "loading" }, el("div", { class: "spin" }), el("p", { text: "Writing your full report. This takes about 30 seconds..." }))));
   rb.scrollIntoView({ behavior: "smooth" });
   try {
     const j = await api({ mode: "report", activity: a.title, summary: summary() });
