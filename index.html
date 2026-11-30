@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- LearnWow member pass (do not remove): gets the member pass from nusparklearnwow.com and shows the Join screen when a visitor runs out of tries -->
+<script>
+(function () {
+  if (window.__lwgate) return; window.__lwgate = 1;
+  var JOIN = "https://nusparklearnwow.com/join/", LOGIN = "https://nusparklearnwow.com/membership-login/";
+  var LW = { pass: null, vid: "" };
+  try { LW.vid = localStorage.getItem("lw_vid") || ""; if (!LW.vid) { LW.vid = (Date.now().toString(36) + Math.random().toString(36).slice(2, 12)); localStorage.setItem("lw_vid", LW.vid); } }
+  catch (e) { LW.vid = "s" + Math.random().toString(36).slice(2, 12); }
+  var okHost = /(^|\.)(nusparklearnwow|nusparkpublishing|nusparkmarketing)\.com$/;
+  var ready = new Promise(function (done) {
+    if (window.parent === window) return done();
+    var fin = false, end = function () { if (!fin) { fin = true; done(); } };
+    window.addEventListener("message", function (e) {
+      var d = e.data; if (!d || d.type !== "lw-pass") return;
+      try { if (!okHost.test(new URL(e.origin).hostname)) return; } catch (x) { return; }
+      LW.pass = d.pass || null;
+      if (d.vid && /^[a-z0-9]{6,40}$/i.test(d.vid)) LW.vid = "w" + d.vid;
+      end();
+    });
+    try { window.parent.postMessage({ type: "lw-pass-request" }, "*"); } catch (x) {}
+    setTimeout(end, 1500);
+  });
+
+  var lastAct = 0;
+  ["pointerdown", "keydown", "touchstart"].forEach(function (ev) { window.addEventListener(ev, function (e) { if (e.isTrusted) lastAct = Date.now(); }, true); });
+
+  var shown = false;
+  function show(j) {
+    if (shown) return; shown = true;
+    var reason = j && j.lwgate;
+    var title = reason === "budget" ? "You've reached this month's limit" : reason === "preview" ? "This is a members feature" : "You've used your tries";
+    var text = reason === "budget"
+      ? "Your membership has hit its monthly usage limit. It resets at the start of next month. Questions? Contact us at nusparklearnwow.com/support."
+      : "Join LearnWow to unlock all 30+ experiences. 7-day trial, then $29.99/month. Cancel anytime.";
+    var box = document.createElement("div");
+    box.setAttribute("style", "position:fixed;inset:0;z-index:2147483647;background:rgba(10,25,60,.72);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif");
+    var btn = "display:inline-block;margin:6px;padding:14px 28px;border-radius:40px;font-weight:800;font-size:17px;text-decoration:none;";
+    box.innerHTML =
+      '<div style="background:#123166;color:#fff;max-width:440px;width:100%;border-radius:22px;padding:30px 26px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.35)">' +
+      '<div style="font-size:40px;line-height:1;color:#F2B33D">&#10022;</div>' +
+      '<div style="font-size:24px;font-weight:800;margin:10px 0 8px">' + title + '</div>' +
+      '<div style="font-size:16px;line-height:1.5;opacity:.92;margin-bottom:18px">' + text + '</div>' +
+      (reason === "budget" ? "" : '<a target="_top" href="' + JOIN + '" style="' + btn + 'background:#F2B33D;color:#123166">Join Now</a>') +
+      '<a target="_top" href="' + LOGIN + '" style="' + btn + 'background:transparent;color:#fff;border:2px solid rgba(255,255,255,.6)">Member Log In</a>' +
+      '<div><button type="button" style="margin-top:10px;background:none;border:0;color:#cfd8ef;font-size:14px;cursor:pointer;text-decoration:underline">Keep looking around</button></div>' +
+      "</div>";
+    box.querySelector("button").onclick = function () { box.remove(); shown = false; };
+    (document.body || document.documentElement).appendChild(box);
+  }
+
+  // Tries left: a small note for visitors ("3 of 8 tries left"), plus a friendly heads-up on the last one.
+  var nudged = false;
+  function tries(left, total) {
+    if (!(left >= 0)) return;
+    var el = document.getElementById("lwTries");
+    if (!el) {
+      el = document.createElement("div"); el.id = "lwTries";
+      el.setAttribute("style", "position:fixed;left:12px;bottom:12px;z-index:2147483646;background:#123166;color:#fff;border:2px solid #F2B33D;border-radius:999px;padding:7px 12px 7px 14px;font:600 13px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3);display:flex;gap:8px;align-items:center");
+      (document.body || document.documentElement).appendChild(el);
+    }
+    el.innerHTML = '<span>&#10022; ' + left + (total ? ' of ' + total : '') + ' tr' + (left === 1 ? 'y' : 'ies') + ' left</span><a target="_top" href="' + JOIN + '" style="color:#F2B33D;font-weight:800;text-decoration:none">Join</a><button type="button" aria-label="Hide" style="background:none;border:0;color:#cfd8ef;font-size:15px;cursor:pointer;padding:0 0 0 2px">&times;</button>';
+    el.querySelector("button").onclick = function () { el.remove(); };
+    if (left === 1 && !nudged) {
+      nudged = true;
+      var n = document.createElement("div");
+      n.setAttribute("style", "position:fixed;left:12px;bottom:58px;z-index:2147483646;max-width:300px;background:#fff;color:#123166;border-radius:14px;padding:12px 14px;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 10px 26px rgba(0,0,0,.3);border-top:4px solid #F2B33D");
+      n.innerHTML = '<b>One try left!</b><br>Members get every one of the 30+ experiences, with no limits. Start with a 7-day trial and cancel anytime.<div style="margin-top:8px"><a target="_top" href="' + JOIN + '" style="background:#F2B33D;color:#123166;font-weight:800;padding:7px 14px;border-radius:999px;text-decoration:none">See membership</a> <button type="button" style="background:none;border:0;color:#123166;text-decoration:underline;cursor:pointer;font-size:13px">Got it</button></div>';
+      n.querySelector("button").onclick = function () { n.remove(); };
+      (document.body || document.documentElement).appendChild(n);
+      setTimeout(function () { if (n.parentNode) n.remove(); }, 15000);
+    }
+  }
+
+  var of = window.fetch && window.fetch.bind(window);
+  if (!of) return;
+  window.fetch = function (input, init) {
+    var url = typeof input === "string" ? input : (input && input.url) || String(input || "");
+    var u; try { u = new URL(url, location.href); } catch (e) { return of(input, init); }
+    if (u.origin !== location.origin || u.pathname.indexOf("/api/") !== 0) return of(input, init);
+    var act = Date.now() - lastAct < 30000;
+    return ready.then(function () {
+      var o = {}; if (init) for (var k in init) o[k] = init[k];
+      var hd = new Headers(o.headers || (typeof input !== "string" && input && input.headers) || undefined);
+      if (LW.pass) hd.set("x-lw-pass", LW.pass);
+      hd.set("x-lw-vid", LW.vid);
+      if (act) hd.set("x-lw-act", "1");
+      o.headers = hd;
+      return of(input, o);
+    }).then(function (r) {
+      if (r.status === 402) r.clone().json().then(function (j) { if (j && j.lwgate) show(j); }).catch(function () {});
+      try { var tl = r.headers.get("x-lw-left"); if (tl !== null && r.status !== 402) tries(parseInt(tl, 10), parseInt(r.headers.get("x-lw-total") || "0", 10)); } catch (e) {}
+      return r;
+    });
+  };
+})();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Science and Math of Life | Learn...Wow! | NuSparkLearnWow.com</title>
+<meta name="description" content="Every everyday activity hides biology, chemistry, physics and math. Pick one and meet the experts. From Learn...Wow!">
+<meta property="og:title" content="The Science and Math of Life | Learn...Wow!">
+<meta property="og:description" content="The biology, chemistry, physics and math hiding in everyday life. Wow...who knew?">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700;900&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --navy:#1f2a44;--ink:#1d2433;--muted:#5b6578;--paper:#fbfaf6;--card:#fff;--line:#dfe4ea;--gold:#e0a526;
+  --bio:#2e8b57;--bio-soft:#e7f5ec;--chem:#7b4fc9;--chem-soft:#f1ebfb;--phys:#1f6fd1;--phys-soft:#e8f0fc;--math:#d9701f;--math-soft:#fdf0e4;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--paper);padding-bottom:110px;line-height:1.5}
+button,input,select{font-family:inherit}
+button{cursor:pointer}
+.hidden{display:none!important}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+
+/* banner of photos */
+.banner{display:grid;grid-template-columns:repeat(8,1fr);height:108px;overflow:hidden;background:var(--navy)}
+.bn{position:relative;border:0;padding:0;background:#24304d;overflow:hidden;color:#fff}
+.bn img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .4s}
+.bn:hover img{transform:scale(1.08)}
+.bn .bi{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px}
+.bn .bl{position:absolute;left:0;right:0;bottom:0;padding:18px 6px 6px;font-size:11px;font-weight:800;text-align:center;background:linear-gradient(transparent,rgba(0,0,0,.72))}
+@media (max-width:760px){.banner{grid-template-columns:repeat(8,96px);overflow-x:auto;height:86px}.bn .bl{font-size:10px}}
+
+/* header on graph paper */
+header.top{background:
+  linear-gradient(90deg,transparent calc(100% - 1px),#d9e2ec 0) 0 0/28px 28px,
+  linear-gradient(0deg,transparent calc(100% - 1px),#d9e2ec 0) 0 0/28px 28px,#f3f6f9;border-bottom:8px solid var(--navy)}
+.head{padding:24px 0 20px;text-align:center}
+.kicker{display:inline-block;background:var(--navy);color:#ffd166;font-weight:800;letter-spacing:.14em;font-size:12px;padding:5px 12px;border-radius:999px}
+h1{font-family:Fraunces,Georgia,serif;font-weight:900;font-size:clamp(32px,5.6vw,58px);margin:10px 0 4px;color:var(--navy);letter-spacing:-.01em;line-height:1.05}
+.sub{font-size:17px;color:var(--muted);margin:6px auto 14px;max-width:640px}
+.lenses{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.lchip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px;background:#fff;border:2px solid var(--c);color:var(--c)}
+.lvlbar{margin-top:14px;display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+.toggle{display:inline-flex;background:#fff;border:2px solid var(--navy);border-radius:999px;overflow:hidden}
+.toggle button{border:0;background:none;padding:7px 14px;font-weight:700;color:var(--navy);font-size:14px}
+.toggle button.on{background:var(--navy);color:#fff}
+
+/* sections */
+section{padding:26px 0}
+.sec-title{font-family:Fraunces,Georgia,serif;font-size:28px;margin:0 0 4px;color:var(--navy)}
+.intro{color:var(--muted);margin:0 0 16px}
+.btn{border:0;border-radius:999px;padding:12px 22px;font-weight:800;font-size:15px;background:var(--navy);color:#fff}
+.btn.gold{background:var(--gold);color:var(--navy)}
+.btn.ghost{background:#fff;color:var(--navy);border:2px solid var(--navy)}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+
+/* start: pick a level */
+.who{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:760px;margin:0 auto}
+.whoc{background:#fff;border:2px solid var(--line);border-radius:20px;padding:22px;text-align:left;transition:transform .15s,border-color .15s}
+.whoc:hover{transform:translateY(-3px);border-color:var(--navy)}
+.whoc .big{font-size:40px}
+.whoc b{display:block;font-family:Fraunces,Georgia,serif;font-size:24px;color:var(--navy);margin:6px 0 4px}
+.whoc span{color:var(--muted);font-size:15px}
+@media (max-width:620px){.who{grid-template-columns:1fr}}
+
+/* areas */
+.areas{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.area{position:relative;border:0;border-radius:16px;overflow:hidden;height:150px;background:var(--navy);color:#fff;text-align:left;padding:0}
+.area img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.85;transition:transform .4s}
+.area:hover img{transform:scale(1.06)}
+.area .ai{position:absolute;top:10px;left:12px;font-size:30px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.4))}
+.area .an{position:absolute;left:0;right:0;bottom:0;padding:30px 12px 10px;font-weight:800;font-size:16px;background:linear-gradient(transparent,rgba(0,0,0,.78))}
+@media (max-width:820px){.areas{grid-template-columns:repeat(2,1fr)}.area{height:120px}}
+
+/* try your own */
+.own{background:#fff;border:2px dashed #b9c4d0;border-radius:16px;padding:16px;margin-top:20px}
+.own label{display:block;font-weight:800;color:var(--navy);margin-bottom:2px}
+.own .ex{font-size:14px;color:var(--muted);margin:0 0 8px}
+.own input{flex:1;min-width:200px;font-size:16px;padding:12px 14px;border:2px solid var(--line);border-radius:12px}
+
+/* activity picks */
+.picks{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.pick{background:#fff;border:2px solid var(--line);border-radius:16px;overflow:hidden;text-align:left;padding:0;display:flex;flex-direction:column;transition:transform .15s,border-color .15s}
+.pick:hover{transform:translateY(-3px);border-color:var(--navy)}
+.pick .ph{height:120px;background:#e9eef3;position:relative;display:flex;align-items:center;justify-content:center;font-size:44px}
+.pick .ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pick .pb{padding:12px 14px 14px}
+.pick b{display:block;font-size:17px;color:var(--navy);margin-bottom:4px}
+.pick p{margin:0 0 8px;font-size:14px;color:var(--muted)}
+.dots{display:flex;gap:5px}
+.dot{font-size:11px;font-weight:800;border-radius:999px;padding:2px 8px;color:#fff;background:var(--c)}
+@media (max-width:860px){.picks{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:540px){.picks{grid-template-columns:1fr}}
+.skel{height:230px;border-radius:16px;background:linear-gradient(90deg,#eef1f4,#f8f9fb,#eef1f4);background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+
+/* loading */
+.loading{text-align:center;padding:40px 16px}
+.spin{width:54px;height:54px;border-radius:50%;border:6px solid #e3e8ee;border-top-color:var(--phys);border-right-color:var(--chem);border-bottom-color:var(--bio);border-left-color:var(--math);animation:rot 1s linear infinite;margin:0 auto 14px}
+@keyframes rot{to{transform:rotate(360deg)}}
+.loading p{color:var(--muted);font-size:16px;min-height:24px}
+
+/* lesson */
+.lhead{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.lhead h2{font-family:Fraunces,Georgia,serif;font-size:clamp(26px,4vw,38px);margin:0;color:var(--navy)}
+.found{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+.tab{border:2px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font-weight:700;color:var(--navy);font-size:14px}
+.tab.on{background:var(--navy);border-color:var(--navy);color:#fff}
+.host{display:flex;gap:14px;align-items:flex-start;background:var(--navy);color:#fff;border-radius:18px;padding:16px 18px;margin-bottom:16px}
+.host .mic{flex:none;width:46px;height:46px;border-radius:50%;background:#ffd166;color:var(--navy);display:flex;align-items:center;justify-content:center;font-size:22px}
+.host b{color:#ffd166;font-size:13px;letter-spacing:.08em}
+.host p{margin:2px 0 0;font-size:17px}
+.host.talk .mic{animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px rgba(255,209,102,.3)}}
+.stepgrid{display:grid;grid-template-columns:300px 1fr;gap:16px;align-items:start}
+.photo{border-radius:16px;overflow:hidden;background:#e9eef3;min-height:200px;position:relative;display:flex;align-items:center;justify-content:center;font-size:60px}
+.photo img{width:100%;height:100%;object-fit:cover;display:block;position:absolute;inset:0}
+.photo .credit{position:absolute;left:0;right:0;bottom:0;font-size:10px;color:#fff;background:rgba(0,0,0,.55);padding:3px 6px;font-family:Inter,sans-serif}
+.photo .credit a{color:#fff}
+.boxes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.box{background:var(--soft);border:2px solid transparent;border-top:6px solid var(--c);border-radius:16px;padding:14px 16px;transition:border-color .2s,box-shadow .2s}
+.box.talk{border-color:var(--c);box-shadow:0 6px 20px rgba(0,0,0,.12)}
+.box h4{margin:0 0 6px;display:flex;align-items:center;gap:8px;color:var(--c);font-size:15px}
+.box h4 .ic{width:30px;height:30px;border-radius:50%;background:var(--c);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px}
+.box h4 small{display:block;color:var(--muted);font-weight:600;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.box p{margin:0;font-size:15px}
+.box .school{margin-top:8px;font-size:14px;background:#fff;border-radius:10px;padding:7px 10px;color:var(--ink)}
+.box.empty{background:#f5f6f8;border-top-color:#c9ced6}
+.box.empty h4{color:#8a92a0}.box.empty h4 .ic{background:#c9ced6}
+.box.empty p{color:#8a92a0;font-style:italic}
+@media (max-width:900px){.stepgrid{grid-template-columns:1fr}.photo{min-height:190px}}
+@media (max-width:600px){.boxes{grid-template-columns:1fr}}
+.stepnav{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;margin-top:18px}
+.wrapup{background:#fff;border:2px solid var(--gold);border-radius:18px;padding:18px;margin-top:18px}
+.wrapup h3{font-family:Fraunces,Georgia,serif;color:var(--navy);margin:0 0 6px;font-size:24px}
+.safety{background:#fff6e0;border-left:5px solid var(--gold);padding:10px 14px;border-radius:10px;margin-top:14px;font-size:14px}
+.sources{margin-top:18px;font-size:13px;color:var(--muted)}
+.sources ol{margin:6px 0 0;padding-left:20px}
+.sources a{color:var(--phys)}
+
+/* ask */
+.ask{background:#fff;border:2px solid var(--line);border-radius:16px;padding:16px;margin-top:18px}
+.ask h3{margin:0 0 2px;color:var(--navy);font-size:18px}
+.ask .ex{font-size:14px;color:var(--muted);margin:0 0 8px}
+.ask input{flex:1;min-width:200px;font-size:16px;padding:12px 14px;border:2px solid var(--line);border-radius:12px}
+.answer{margin-top:12px;border-left:5px solid var(--c,var(--navy));padding:4px 14px}
+.answer p{margin:0 0 8px}
+
+/* report */
+.report{background:#fff;border:2px solid var(--line);border-radius:18px;padding:22px;margin-top:20px}
+.report h2{font-family:Fraunces,Georgia,serif;color:var(--navy);margin:0 0 6px;font-size:30px}
+.report h3{font-family:Fraunces,Georgia,serif;font-size:21px;margin:22px 0 8px;padding-bottom:6px;border-bottom:3px solid var(--c,var(--line));color:var(--navy)}
+.report p{margin:0 0 10px}
+.work{background:var(--math-soft);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.work ol{margin:6px 0;padding-left:20px}
+.terms dt{font-weight:800;color:var(--navy)}.terms dd{margin:0 0 8px}
+.ai-box{background:#f3f6f9;border-radius:14px;padding:14px;margin-top:20px}
+.ai-box a{font-weight:700;color:var(--phys);margin-right:12px}
+
+/* sticky voice controls */
+.controls{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--navy);color:#fff;padding:10px 12px;box-shadow:0 -6px 20px rgba(0,0,0,.2)}
+.controls .in{max-width:1100px;margin:0 auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center}
+.controls button,.controls select{border:0;border-radius:999px;padding:9px 14px;font-weight:700;font-size:14px;background:#33415f;color:#fff}
+.controls button.on{background:#ffd166;color:var(--navy)}
+.controls .now{font-size:13px;color:#cfd8ef;margin-right:6px;min-width:150px;text-align:center}
+@media (max-width:600px){.controls button,.controls select{padding:8px 10px;font-size:13px}.controls .now{width:100%;min-width:0}}
+body.vbar #lwTries{bottom:120px!important}
+@media (min-width:900px){body.vbar #lwTries{bottom:70px!important}}
+.err{background:#fde8ea;color:#8a1c2b;border-radius:12px;padding:12px 14px;margin:12px 0}
+footer{text-align:center;color:var(--muted);font-size:13px;padding:20px 16px}
+</style>
+</head>
+<body>
+
+<div class="banner" id="banner"></div>
+
+<header class="top">
+  <div class="wrap head">
+    <span class="kicker">LEARN...WOW!</span>
+    <h1>The Science and Math of Life</h1>
+    <p class="sub">Every everyday activity hides biology, chemistry, physics and math. Pick one and let the experts show you. Wow...who knew?</p>
+    <div class="lenses" id="lensChips"></div>
+    <div class="lvlbar hidden" id="lvlBar">
+      <span>Level:</span>
+      <div class="toggle"><button type="button" id="lvTeen">Ages 10–17</button><button type="button" id="lvAdult">Adults</button></div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- START: pick a level -->
+  <section id="start">
+    <h2 class="sec-title" style="text-align:center">Who's learning today?</h2>
+    <p class="intro" style="text-align:center">Pick a level. You can switch anytime.</p>
+    <div class="who">
+      <button class="whoc" type="button" data-level="teen"><div class="big">🎒</div><b>Ages 10–17</b><span>See how the science and math from school show up in real life, from swing sets to baking.</span></button>
+      <button class="whoc" type="button" data-level="adult"><div class="big">☕</div><b>Adults</b><span>The real terms, the why behind every step, and more of the math worked out.</span></button>
+    </div>
+  </section>
+
+  <!-- AREAS -->
+  <section id="areasSec" class="hidden">
+    <h2 class="sec-title">Pick a part of life</h2>
+    <p class="intro">Mr. Paul will suggest 6 fresh activities. Every one has at least 3 of the 4 sciences hiding inside.</p>
+    <div class="areas" id="areas"></div>
+    <div class="own">
+      <label for="ownIn">Or type your own activity</label>
+      <p class="ex">For example: mowing the lawn, flying a kite, brushing your teeth, changing a flat tire</p>
+      <div class="row"><input id="ownIn" type="text" maxlength="120" autocomplete="off"><button class="btn gold" id="ownGo" type="button">Show me the science</button></div>
+    </div>
+  </section>
+
+  <!-- PICKS -->
+  <section id="picksSec" class="hidden">
+    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+      <h2 class="sec-title" id="picksTitle"></h2>
+      <button class="btn ghost" id="backAreas" type="button">← All parts of life</button>
+    </div>
+    <p class="intro">Tap an activity to break it into steps. Don't like these? Ask for 6 more.</p>
+    <div class="picks" id="picks"></div>
+    <div class="row" style="margin-top:16px;justify-content:center"><button class="btn" id="morePicks" type="button">🔄 Show 6 More</button></div>
+  </section>
+
+  <!-- LOADING -->
+  <section id="loadSec" class="hidden">
+    <div class="loading"><div class="spin"></div><p id="loadMsg"></p><button class="btn ghost" id="loadCancel" type="button">Cancel</button></div>
+  </section>
+
+  <!-- LESSON -->
+  <section id="lessonSec" class="hidden">
+    <div class="lhead">
+      <div>
+        <h2 id="lTitle"></h2>
+        <div class="found" id="lFound"></div>
+      </div>
+      <div class="row">
+        <button class="btn ghost" id="anotherAct" type="button">🔀 Try Another Activity</button>
+      </div>
+    </div>
+    <div class="tabs" id="tabs"></div>
+    <div class="host" id="host"><div class="mic">🎙️</div><div><b>MR. PAUL</b><p id="hostText"></p></div></div>
+    <div class="stepgrid">
+      <div class="photo" id="photo"></div>
+      <div class="boxes" id="boxes"></div>
+    </div>
+    <div class="stepnav">
+      <button class="btn ghost" id="prevStep" type="button">← Previous Step</button>
+      <button class="btn" id="skipStep" type="button">Skip to Next Step →</button>
+    </div>
+    <div id="endArea"></div>
+  </section>
+
+</main>
+
+<footer>The Science and Math of Life · Learn...Wow! from NuSpark Publishing · AI-assisted explanations checked against real sources. Always double-check anything important.</footer>
+
+<div class="controls hidden" id="controls">
+  <div class="in">
+    <span class="now" id="nowSay">Voices ready</span>
+    <button type="button" id="cPlay">▶ Play</button>
+    <button type="button" id="cPause">⏸ Pause</button>
+    <button type="button" id="cStop">⏹ Stop</button>
+    <button type="button" id="cRestart">↺ Restart</button>
+    <button type="button" id="cMute">🔊 Sound On</button>
+    <select id="cSpeed" aria-label="Voice speed"><option value="0.85">Slower</option><option value="1" selected>Normal</option><option value="1.2">Faster</option></select>
+    <button type="button" id="cClose">✕ Close</button>
+    <button type="button" id="cHome">⌂ Back to Start</button>
+  </div>
+</div>
+<script>
+(function () {
+"use strict";
+const $ = s => document.querySelector(s);
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in (attrs || {})) {
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === "text") e.textContent = v;
+    else if (k === "html") e.innerHTML = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return e;
+}
+const stripTags = h => String(h || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+
+/* ---------- the four experts ---------- */
+const LENS = {
+  biology:   { name: "Biology",   expert: "The Biology Pro",      icon: "🌿", c: "var(--bio)",  soft: "var(--bio-soft)" },
+  chemistry: { name: "Chemistry", expert: "The Chemistry Expert", icon: "⚗️", c: "var(--chem)", soft: "var(--chem-soft)" },
+  physics:   { name: "Physics",   expert: "The Physics Teacher",  icon: "⚡", c: "var(--phys)", soft: "var(--phys-soft)" },
+  math:      { name: "Math",      expert: "The Math Maven",       icon: "📐", c: "var(--math)", soft: "var(--math-soft)" }
+};
+const ORDER = ["biology", "chemistry", "physics", "math"];
+const AREAS = [
+  { id: "kitchen",  name: "In the Kitchen",        icon: "🍰", photo: "Kitchen" },
+  { id: "house",    name: "Around the House",      icon: "🏠", photo: "Laundry" },
+  { id: "car",      name: "Car and Road",          icon: "🚗", photo: "Tire" },
+  { id: "play",     name: "Sports and Play",       icon: "🛝", photo: "Swing (seat)" },
+  { id: "body",     name: "Your Body",             icon: "🫀", photo: "Running" },
+  { id: "build",    name: "Building and Fixing",   icon: "🔨", photo: "Roofer" },
+  { id: "outdoors", name: "Outdoors and Weather",  icon: "🌦️", photo: "Gardening" },
+  { id: "tech",     name: "Work and Tech",         icon: "📱", photo: "Smartphone" }
+];
+
+const state = { level: null, area: null, seen: {}, act: null, step: 0, ctl: null, lastPicks: [] };
+
+/* ---------- photos: freely licensed, searched straight from Wikipedia / Wikimedia Commons ---------- */
+const photoCache = new Map();
+function wikiPhoto(title) {
+  const k = "w|" + title;
+  if (!photoCache.has(k)) photoCache.set(k, (async () => {
+    try {
+      const j = await (await fetch("https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages&piprop=thumbnail&pithumbsize=500&titles=" + encodeURIComponent(title))).json();
+      const p = Object.values((j.query && j.query.pages) || {})[0];
+      return p && p.thumbnail ? { url: p.thumbnail.source, credit: "Wikipedia" } : null;
+    } catch (e) { return null; }
+  })());
+  return photoCache.get(k);
+}
+const BAD = /\b(nude|naked|nsfw|sex|erotic|corpse|gore|blood|weapon|gun|logo|advert|box art)\b/i;
+function commonsPhoto(q) {
+  q = String(q || "").replace(/[^\w\s-]/g, " ").trim().slice(0, 60);
+  const k = "c|" + q;
+  if (!q) return Promise.resolve(null);
+  if (!photoCache.has(k)) photoCache.set(k, (async () => {
+    try {
+      const u = "https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=12&gsrsearch=" +
+        encodeURIComponent(q + " filetype:bitmap") + "&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=700";
+      const j = await (await fetch(u)).json();
+      const pages = Object.values((j.query && j.query.pages) || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
+      for (const p of pages) {
+        const ii = p.imageinfo && p.imageinfo[0]; if (!ii) continue;
+        const md = ii.extmetadata || {};
+        const lic = stripTags(md.LicenseShortName && md.LicenseShortName.value);
+        if (!lic || /fair use|non-free/i.test(lic)) continue;
+        if (BAD.test(p.title) || BAD.test(stripTags(md.ImageDescription && md.ImageDescription.value))) continue;
+        return { url: ii.thumburl || ii.url, page: ii.descriptionurl, credit: (stripTags(md.Artist && md.Artist.value).slice(0, 60) || "Unknown") + " · " + lic };
+      }
+    } catch (e) {}
+    return null;
+  })());
+  return photoCache.get(k);
+}
+function putPhoto(box, p, alt) {
+  if (!p) return;
+  const img = el("img", { src: p.url, alt: alt || "", loading: "lazy" });
+  img.onerror = () => img.remove();
+  box.prepend(img);
+}
+
+/* ---------- talking to the server ---------- */
+async function api(body, signal) {
+  const r = await fetch("/api/life", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.assign({ level: state.level }, body)), signal });
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (r.status === 402) throw new Error("gate");
+  if (!r.ok) throw new Error(j.message || j.error || "Something went wrong. Please try again.");
+  return j;
+}
+
+/* ---------- screens ---------- */
+const SECTIONS = ["#start", "#areasSec", "#picksSec", "#loadSec", "#lessonSec"];
+function show(id) {
+  SECTIONS.forEach(s => $(s).classList.toggle("hidden", s !== id));
+  $("#controls").classList.toggle("hidden", id !== "#lessonSec");
+  document.body.classList.toggle("vbar", id === "#lessonSec");
+  window.scrollTo({ top: Math.max(0, $("header.top").offsetTop + $("header.top").offsetHeight - 10), behavior: "smooth" });
+}
+function setLevel(lv) {
+  state.level = lv;
+  $("#lvTeen").classList.toggle("on", lv === "teen");
+  $("#lvAdult").classList.toggle("on", lv === "adult");
+  $("#lvlBar").classList.remove("hidden");
+}
+
+function renderBanner() {
+  const b = $("#banner");
+  AREAS.forEach(a => {
+    const t = el("button", { class: "bn", type: "button", "aria-label": a.name }, el("span", { class: "bi", text: a.icon }), el("span", { class: "bl", text: a.name }));
+    t.onclick = () => { if (!state.level) setLevel("adult"); openArea(a.id); };
+    b.append(t);
+    wikiPhoto(a.photo).then(p => { if (p) { putPhoto(t, p, a.name); t.querySelector(".bi").remove(); } });
+  });
+}
+function renderLensChips() {
+  const box = $("#lensChips");
+  ORDER.forEach(l => box.append(el("span", { class: "lchip", style: "--c:" + LENS[l].c }, LENS[l].icon + " " + LENS[l].expert)));
+}
+function renderAreas() {
+  const g = $("#areas");
+  AREAS.forEach(a => {
+    const t = el("button", { class: "area", type: "button" }, el("span", { class: "ai", text: a.icon }), el("span", { class: "an", text: a.name }));
+    t.onclick = () => openArea(a.id);
+    g.append(t);
+    wikiPhoto(a.photo).then(p => { if (p) { const img = el("img", { src: p.url, alt: "", loading: "lazy" }); img.onerror = () => img.remove(); t.prepend(img); } });
+  });
+}
+
+/* ---------- activity ideas ---------- */
+async function openArea(id) {
+  stopVoice();
+  state.area = id;
+  const a = AREAS.find(x => x.id === id);
+  $("#picksTitle").textContent = a.icon + " " + a.name;
+  show("#picksSec");
+  await loadPicks();
+}
+async function loadPicks() {
+  const box = $("#picks");
+  box.innerHTML = "";
+  for (let i = 0; i < 6; i++) box.append(el("div", { class: "skel" }));
+  $("#morePicks").disabled = true;
+  const seen = state.seen[state.area] || (state.seen[state.area] = []);
+  try {
+    const j = await api({ mode: "ideas", area: state.area, exclude: seen });
+    box.innerHTML = "";
+    const list = j.activities || [];
+    if (!list.length) throw new Error("No ideas came back. Please try again.");
+    list.forEach(act => {
+      seen.push(act.title);
+      const ph = el("div", { class: "ph", text: act.emoji || "✨" });
+      const card = el("button", { class: "pick", type: "button" }, ph,
+        el("div", { class: "pb" }, el("b", { text: act.title }), el("p", { text: act.hook }),
+          el("div", { class: "dots" }, ORDER.filter(l => act.lenses.includes(l)).map(l => el("span", { class: "dot", style: "--c:" + LENS[l].c, text: LENS[l].name })))));
+      card.onclick = () => openActivity(act.title);
+      box.append(card);
+      commonsPhoto(act.photo || act.title).then(p => { if (p) { ph.textContent = ""; putPhoto(ph, p, act.title); } });
+    });
+  } catch (e) {
+    box.innerHTML = "";
+    if (e.message !== "gate") box.append(el("div", { class: "err", text: e.message }));
+  }
+  $("#morePicks").disabled = false;
+}
+
+/* ---------- one activity, step by step ---------- */
+const LOAD_LINES = [
+  "Mr. Paul is gathering the experts...",
+  "The Physics Teacher is grabbing a stopwatch...",
+  "The Chemistry Expert is putting on safety goggles...",
+  "The Biology Pro is checking a pulse...",
+  "The Math Maven is sharpening a pencil...",
+  "Checking the facts against real sources...",
+  "Breaking it into steps..."
+];
+let loadTimer = null;
+async function openActivity(title, fromOwn) {
+  stopVoice();
+  if (state.ctl) state.ctl.abort();
+  state.ctl = new AbortController();
+  state.fromOwn = !!fromOwn;
+  show("#loadSec");
+  let i = 0; $("#loadMsg").textContent = LOAD_LINES[0];
+  clearInterval(loadTimer);
+  loadTimer = setInterval(() => { i = (i + 1) % LOAD_LINES.length; $("#loadMsg").textContent = LOAD_LINES[i]; }, 3200);
+  try {
+    const j = await api({ mode: "explain", activity: title }, state.ctl.signal);
+    clearInterval(loadTimer);
+    if (!j.ok) return showNotFit(j, title);
+    state.act = j; state.act.asked = title; state.report = null;
+    renderLesson();
+    show("#lessonSec");
+    openStep(0, true);
+  } catch (e) {
+    clearInterval(loadTimer);
+    if (e.name === "AbortError") return;
+    show(state.fromOwn || !state.area ? "#areasSec" : "#picksSec");
+    if (e.message !== "gate") {
+      const where = state.fromOwn || !state.area ? $("#areasSec .own") : $("#picks");
+      where.prepend(el("div", { class: "err", text: e.message }));
+    }
+  }
+}
+function showNotFit(j, title) {
+  show("#areasSec");
+  const box = el("div", { class: "err" }, el("div", { text: "Mr. Paul: " + j.message }));
+  if (j.suggestions && j.suggestions.length) {
+    box.append(el("div", { style: "margin-top:8px", text: "Try one of these instead:" }),
+      el("div", { class: "row", style: "margin-top:6px" }, j.suggestions.map(s => el("button", { class: "btn ghost", type: "button", text: s, onclick: () => openActivity(s, true) }))));
+  }
+  $("#areasSec .own").prepend(box);
+}
+
+function renderLesson() {
+  const a = state.act;
+  $("#lTitle").textContent = (a.emoji ? a.emoji + " " : "") + a.title;
+  const f = $("#lFound"); f.innerHTML = "";
+  f.append(el("span", { style: "font-size:13px;color:var(--muted);font-weight:700;margin-right:4px", text: "Sciences found: " + a.covered.length + " of 4" }));
+  ORDER.forEach(l => f.append(el("span", { class: "dot", style: "--c:" + (a.covered.includes(l) ? LENS[l].c : "#c9ced6"), text: LENS[l].name })));
+  const t = $("#tabs"); t.innerHTML = "";
+  a.steps.forEach((s, i) => t.append(el("button", { class: "tab", type: "button", text: (i + 1) + ". " + s.name, onclick: () => openStep(i, true) })));
+}
+
+function openStep(i, autoplay) {
+  const a = state.act; if (!a) return;
+  state.step = i;
+  const s = a.steps[i], last = i === a.steps.length - 1;
+  [...$("#tabs").children].forEach((b, k) => b.classList.toggle("on", k === i));
+  $("#hostText").textContent = (i === 0 && a.intro ? a.intro + " " : "") + s.intro;
+  const ph = $("#photo"); ph.innerHTML = ""; ph.textContent = a.emoji || "🔬";
+  commonsPhoto(s.photo || a.title).then(p => {
+    if (!p || state.act !== a || state.step !== i) return;
+    ph.textContent = "";
+    putPhoto(ph, p, s.name);
+    ph.append(el("div", { class: "credit" }, "Photo: " + p.credit + " · ", el("a", { href: p.page, target: "_blank", rel: "noopener", text: "Wikimedia Commons" })));
+  });
+  const bx = $("#boxes"); bx.innerHTML = "";
+  ORDER.forEach(l => {
+    const b = s.boxes[l], L = LENS[l];
+    const card = el("div", { class: "box" + (b.has ? "" : " empty"), id: "box-" + l, style: "--c:" + L.c + ";--soft:" + L.soft },
+      el("h4", {}, el("span", { class: "ic", text: L.icon }), el("span", {}, el("small", { text: L.name }), L.expert)),
+      el("p", { text: b.has ? b.text : "Not much " + L.name.toLowerCase() + " in this step, and that's okay." }),
+      b.has && b.school ? el("div", { class: "school" }, "📚 ", el("b", { text: "In school: " }), b.school) : null);
+    bx.append(card);
+  });
+  $("#prevStep").disabled = i === 0;
+  $("#skipStep").textContent = last ? "Finish ✓" : "Skip to Next Step →";
+  renderEnd(last);
+  if (autoplay) playStep();
+  else stopVoice();
+}
+
+function stepQueue() {
+  const a = state.act, i = state.step, s = a.steps[i];
+  const q = [{ voice: "host", text: $("#hostText").textContent, who: "Mr. Paul", el: $("#host") }];
+  ORDER.forEach(l => {
+    const b = s.boxes[l];
+    if (b.has) q.push({ voice: l, text: b.text + (b.school ? " " + b.school : ""), who: LENS[l].expert, el: $("#box-" + l) });
+  });
+  if (i === a.steps.length - 1 && a.wrap) q.push({ voice: "host", text: a.wrap, who: "Mr. Paul", el: $("#host") });
+  return q;
+}
+function summary() {
+  const a = state.act;
+  return a.steps.map((s, i) => "Step " + (i + 1) + ": " + s.name + ". " + ORDER.filter(l => s.boxes[l].has).map(l => LENS[l].name + ": " + s.boxes[l].text).join(" ")).join("\n");
+}
+
+/* ---------- end of the lesson: wrap-up, Go Deeper, Ask, sources ---------- */
+function renderEnd(last) {
+  const a = state.act, box = $("#endArea");
+  box.innerHTML = "";
+  if (last) {
+    box.append(el("div", { class: "wrapup" },
+      el("h3", { text: "That's the science and math of " + a.title.toLowerCase() + "!" }),
+      a.wrap ? el("p", { style: "margin:0 0 12px", text: a.wrap }) : null,
+      el("div", { class: "row" },
+        el("button", { class: "btn gold", type: "button", text: "📖 Go Deeper: Full Report", onclick: goDeeper }),
+        el("button", { class: "btn ghost", type: "button", text: "🔀 Try Another Activity", onclick: anotherActivity }))));
+  } else {
+    box.append(el("div", { class: "row", style: "margin-top:16px" },
+      el("button", { class: "btn ghost", type: "button", text: "📖 Go Deeper: Full Report", onclick: goDeeper })));
+  }
+  if (a.safety) box.append(el("div", { class: "safety" }, el("b", { text: "Safety note: " }), a.safety));
+
+  const inp = el("input", { type: "text", maxlength: "300", id: "askIn", autocomplete: "off", "aria-label": "Your question" });
+  const out = el("div", { id: "askOut" });
+  const go = el("button", { class: "btn", type: "button", text: "Ask" });
+  const ask = async () => {
+    const q = inp.value.trim(); if (q.length < 3) return inp.focus();
+    go.disabled = true; out.innerHTML = ""; out.append(el("p", { style: "color:var(--muted)", text: "The experts are looking into it..." }));
+    try {
+      const j = await api({ mode: "ask", activity: a.title, summary: summary(), question: q });
+      out.innerHTML = "";
+      if (j.clarify) out.append(el("div", { class: "answer" }, el("p", {}, el("b", { text: "Mr. Paul asks: " }), j.clarify), el("p", { style: "color:var(--muted);font-size:14px", text: "Type a bit more above and press Ask again." })));
+      else {
+        const L = LENS[j.lens];
+        out.append(el("div", { class: "answer", style: L ? "--c:" + L.c : "" },
+          el("p", {}, el("b", { text: (L ? L.icon + " " + L.expert : "🎙️ Mr. Paul") + ": " })),
+          j.answer.map(p => el("p", { text: p })), srcList(j.sources)));
+        if (L && !muted) playQueue([{ voice: j.lens, text: j.answer[0], who: L.expert, el: null }]);
+      }
+    } catch (e) { out.innerHTML = ""; if (e.message !== "gate") out.append(el("div", { class: "err", text: e.message })); }
+    go.disabled = false;
+  };
+  go.onclick = ask;
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") ask(); });
+  box.append(el("div", { class: "ask" },
+    el("h3", { text: "Ask the experts about this activity" }),
+    el("p", { class: "ex", text: "For example: Why does the cake rise in the middle? How much air goes in a bike tire?" }),
+    el("div", { class: "row" }, inp, go), out));
+
+  if (a.sources && a.sources.length) box.append(el("div", { class: "sources" }, el("b", { text: "Sources checked for this activity" }), srcList(a.sources, true)));
+  box.append(el("div", { id: "reportBox" }));
+  if (state.report) renderReport(state.report);
+}
+function srcList(list, bare) {
+  if (!list || !list.length) return null;
+  const ol = el("ol", {}, list.map(s => el("li", {}, el("a", { href: s.url, target: "_blank", rel: "noopener", text: s.title || s.url }))));
+  return bare ? ol : el("div", { class: "sources" }, el("b", { text: "Sources" }), ol);
+}
+
+async function goDeeper() {
+  const a = state.act, rb = $("#reportBox");
+  if (state.report) { rb.scrollIntoView({ behavior: "smooth" }); return; }
+  rb.innerHTML = "";
+  rb.append(el("div", { class: "report" }, el("div", { class: "loading" }, el("div", { class: "spin" }), el("p", { text: "Writing your full report. This takes about a minute..." }))));
+  rb.scrollIntoView({ behavior: "smooth" });
+  try {
+    const j = await api({ mode: "report", activity: a.title, summary: summary() });
+    if (state.act !== a) return;
+    state.report = j;
+    renderReport(j);
+  } catch (e) { rb.innerHTML = ""; if (e.message !== "gate") rb.append(el("div", { class: "err", text: e.message })); }
+}
+function reportText(j) {
+  const a = state.act, lines = ["The Science and Math of " + a.title + " (Learn...Wow!)", "", j.overview, ""];
+  j.sections.forEach(s => { lines.push((LENS[s.lens] ? LENS[s.lens].name + ": " : "") + s.title); s.paragraphs.forEach(p => lines.push(p)); lines.push(""); });
+  if (j.worked.length) { lines.push("Worked math"); j.worked.forEach(w => { lines.push(w.problem); w.steps.forEach((s, i) => lines.push("  " + (i + 1) + ". " + s)); lines.push("  Answer: " + w.answer); }); lines.push(""); }
+  if (j.keyfacts.length) { lines.push("Key facts"); j.keyfacts.forEach(f => lines.push("- " + f)); lines.push(""); }
+  if (j.terms.length) { lines.push("Key terms"); j.terms.forEach(t => lines.push("- " + t.term + ": " + t.def)); lines.push(""); }
+  if (j.sources.length) { lines.push("Sources"); j.sources.forEach(s => lines.push("- " + s.title + " " + s.url)); }
+  return lines.join("\n");
+}
+function renderReport(j) {
+  const a = state.act, rb = $("#reportBox"); rb.innerHTML = "";
+  const r = el("div", { class: "report" },
+    el("h2", { text: "Go Deeper: " + a.title }),
+    el("p", { style: "font-size:17px", text: j.overview }));
+  j.sections.forEach(s => {
+    const L = LENS[s.lens];
+    r.append(el("h3", { style: L ? "--c:" + L.c : "", text: (L ? L.icon + " " : "") + s.title }));
+    s.paragraphs.forEach(p => r.append(el("p", { text: p })));
+  });
+  if (j.worked.length) {
+    r.append(el("h3", { style: "--c:var(--math)", text: "📐 Worked Math" }));
+    j.worked.forEach(w => r.append(el("div", { class: "work" }, el("b", { text: w.problem }), el("ol", {}, w.steps.map(s => el("li", { text: s }))), el("div", {}, el("b", { text: "Answer: " }), w.answer))));
+  }
+  if (j.keyfacts.length) { r.append(el("h3", { text: "Key Facts" }), el("ul", {}, j.keyfacts.map(f => el("li", { text: f })))); }
+  if (j.terms.length) { r.append(el("h3", { text: "Key Terms" }), el("dl", { class: "terms" }, j.terms.map(t => [el("dt", { text: t.term }), el("dd", { text: t.def })]))); }
+  if (j.think.length) { r.append(el("h3", { text: "Think About It Next Time" }), el("ul", {}, j.think.map(f => el("li", { text: f })))); }
+  if (j.sources.length) r.append(srcList(j.sources));
+
+  const copyBtn = el("button", { class: "btn ghost", type: "button", text: "📋 Copy Report" });
+  copyBtn.onclick = () => copy(reportText(j), copyBtn, "✓ Copied");
+  const aiBtn = el("button", { class: "btn", type: "button", text: "🤖 Copy for Another AI" });
+  aiBtn.onclick = () => copy("Please review this report for accuracy and add anything important it missed. Point out anything that seems wrong.\n\n" + reportText(j), aiBtn, "✓ Copied. Now paste it below");
+  r.append(el("div", { class: "ai-box" },
+    el("b", { text: "Want another set of AI eyes?" }),
+    el("p", { style: "margin:4px 0 10px", text: "Copy the report with a short review request, then paste it into another AI for a second look." }),
+    el("div", { class: "row" }, copyBtn, aiBtn),
+    el("div", { style: "margin-top:10px" },
+      el("a", { href: "https://chatgpt.com/", target: "_blank", rel: "noopener", text: "ChatGPT ↗" }),
+      el("a", { href: "https://gemini.google.com/", target: "_blank", rel: "noopener", text: "Gemini ↗" }),
+      el("a", { href: "https://claude.ai/", target: "_blank", rel: "noopener", text: "Claude ↗" }))));
+  rb.append(r);
+}
+function copy(text, btn, done) {
+  const old = btn.textContent;
+  const ok = () => { btn.textContent = done; setTimeout(() => { btn.textContent = old; }, 2500); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, () => fallback());
+  else fallback();
+  function fallback() { const t = el("textarea", {}); t.value = text; document.body.append(t); t.select(); try { document.execCommand("copy"); ok(); } catch (e) {} t.remove(); }
+}
+
+function anotherActivity() {
+  stopVoice();
+  if (state.area && !state.fromOwn) { show("#picksSec"); loadPicks(); }
+  else show("#areasSec");
+}
+
+/* ---------- voices: Mr. Paul plus the four experts ---------- */
+let queue = [], qi = 0, audio = null, token = 0, paused = false, muted = false, voiceOff = false, speed = 1;
+const clipCache = new Map();
+function getClip(item) {
+  if (voiceOff) return Promise.resolve(null);
+  const k = item.voice + "|" + item.text;
+  if (!clipCache.has(k)) clipCache.set(k, (async () => {
+    try {
+      const r = await fetch("/api/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ voice: item.voice, text: item.text }) });
+      if (r.status === 501) { voiceOff = true; return null; }
+      if (!r.ok) { clipCache.delete(k); return null; }
+      const j = await r.json();
+      const bin = atob(j.audio), u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      return URL.createObjectURL(new Blob([u8], { type: "audio/mpeg" }));
+    } catch (e) { clipCache.delete(k); return null; }
+  })());
+  return clipCache.get(k);
+}
+function highlight(item) {
+  document.querySelectorAll(".box.talk,.host.talk").forEach(e => e.classList.remove("talk"));
+  if (item && item.el) item.el.classList.add("talk");
+  $("#nowSay").textContent = item ? "🎙️ " + item.who + (paused ? " (paused)" : "") : (muted ? "Sound is off" : "Voices ready");
+}
+function playQueue(items) {
+  stopVoice();
+  if (muted || !items.length) return;
+  queue = items; qi = 0; paused = false;
+  next(++token);
+  updateBtns();
+}
+async function next(t) {
+  if (t !== token) return;
+  if (qi >= queue.length) { queue = []; highlight(null); updateBtns(); return; }
+  const item = queue[qi];
+  highlight(item);
+  if (item.el && item.el.classList.contains("box")) { const r = item.el.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight - 90) item.el.scrollIntoView({ behavior: "smooth", block: "center" }); }
+  const url = await getClip(item);
+  if (queue[qi + 1]) getClip(queue[qi + 1]);   // get the next voice ready while this one talks
+  if (t !== token) return;
+  const done = () => { if (t !== token) return; qi++; next(t); };
+  if (url) {
+    audio = new Audio(url);
+    audio.preservesPitch = true; audio.playbackRate = speed;
+    audio.onended = done; audio.onerror = done;
+    if (paused) return;
+    audio.play().catch(() => { paused = true; updateBtns(); highlight(item); });
+  } else if ("speechSynthesis" in window) {   // backup: the browser's own voices
+    const u = new SpeechSynthesisUtterance(item.text);
+    u.rate = speed; u.pitch = { host: 1, physics: 0.9, chemistry: 1.15, biology: 0.95, math: 1.25 }[item.voice] || 1;
+    u.onend = done; u.onerror = done;
+    audio = null;
+    speechSynthesis.speak(u);
+    if (paused) speechSynthesis.pause();
+  } else done();
+}
+function stopVoice() {
+  token++;
+  if (audio) { try { audio.pause(); } catch (e) {} audio = null; }
+  try { speechSynthesis.cancel(); } catch (e) {}
+  queue = []; paused = false;
+  highlight(null); updateBtns();
+}
+function pauseVoice() {
+  if (!queue.length) return;
+  paused = true;
+  if (audio) audio.pause(); else try { speechSynthesis.pause(); } catch (e) {}
+  highlight(queue[qi]); updateBtns();
+}
+function resumeVoice() {
+  if (!queue.length) return;
+  paused = false;
+  if (audio) audio.play().catch(() => {}); else try { speechSynthesis.resume(); } catch (e) {}
+  highlight(queue[qi]); updateBtns();
+}
+function playStep() { if (state.act) playQueue(stepQueue()); }
+function updateBtns() {
+  $("#cPause").textContent = paused ? "⏵ Continue" : "⏸ Pause";
+  $("#cPause").disabled = !queue.length;
+  $("#cMute").textContent = muted ? "🔇 Sound Off" : "🔊 Sound On";
+  $("#cMute").classList.toggle("on", muted);
+}
+
+/* ---------- wiring ---------- */
+document.querySelectorAll(".whoc").forEach(b => b.onclick = () => { setLevel(b.dataset.level); show("#areasSec"); });
+$("#lvTeen").onclick = () => switchLevel("teen");
+$("#lvAdult").onclick = () => switchLevel("adult");
+function switchLevel(lv) {
+  if (lv === state.level) return;
+  setLevel(lv);
+  if (!$("#picksSec").classList.contains("hidden")) loadPicks();
+  else if (!$("#lessonSec").classList.contains("hidden") && state.act) openActivity(state.act.asked, state.fromOwn);
+}
+$("#backAreas").onclick = () => show("#areasSec");
+$("#morePicks").onclick = loadPicks;
+$("#loadCancel").onclick = () => { if (state.ctl) state.ctl.abort(); clearInterval(loadTimer); show(state.fromOwn || !state.area ? "#areasSec" : "#picksSec"); };
+const goOwn = () => { const v = $("#ownIn").value.trim(); if (v.length < 3) return $("#ownIn").focus(); document.querySelectorAll("#areasSec .err").forEach(e => e.remove()); openActivity(v, true); };
+$("#ownGo").onclick = goOwn;
+$("#ownIn").addEventListener("keydown", e => { if (e.key === "Enter") goOwn(); });
+$("#prevStep").onclick = () => { if (state.step > 0) openStep(state.step - 1, true); };
+$("#skipStep").onclick = () => {
+  const last = state.step === state.act.steps.length - 1;
+  if (last) { stopVoice(); $("#endArea").scrollIntoView({ behavior: "smooth" }); }
+  else openStep(state.step + 1, true);
+};
+$("#anotherAct").onclick = anotherActivity;
+$("#cPlay").onclick = () => { if (paused) resumeVoice(); else { if (muted) { muted = false; } playStep(); } };
+$("#cPause").onclick = () => paused ? resumeVoice() : pauseVoice();
+$("#cStop").onclick = stopVoice;
+$("#cRestart").onclick = () => { if (state.act) openStep(state.step, true); };
+$("#cMute").onclick = () => { muted = !muted; if (muted) stopVoice(); updateBtns(); highlight(null); };
+$("#cSpeed").onchange = e => { speed = parseFloat(e.target.value) || 1; if (audio) audio.playbackRate = speed; };
+$("#cClose").onclick = anotherActivity;
+$("#cHome").onclick = () => { stopVoice(); if (state.ctl) state.ctl.abort(); show("#start"); };
+
+renderBanner(); renderLensChips(); renderAreas(); updateBtns();
+})();
+</script>
+</body>
+</html>
