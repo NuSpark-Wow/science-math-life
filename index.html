@@ -294,6 +294,9 @@ body.vbar #lwTries{bottom:120px!important}
 .rstep .else{background:#f3f6f9;border-radius:10px;padding:8px 12px;margin-top:10px}
 .rstep .else ul{margin:4px 0 0;padding-left:20px}
 .report p b,.rstep li b{color:var(--navy)}
+html.embedded body{padding-bottom:24px}
+html.embedded .controls{position:static;border-radius:16px;margin:-4px 0 16px;box-shadow:none}
+html.embedded body.vbar #lwTries{bottom:12px!important}
 .err{background:#fde8ea;color:#8a1c2b;border-radius:12px;padding:12px 14px;margin:12px 0}
 footer{text-align:center;color:var(--muted);font-size:13px;padding:20px 16px}
 </style>
@@ -415,6 +418,20 @@ function el(tag, attrs, ...kids) {
   for (const c of kids.flat(Infinity)) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)));
   return e;
 }
+/* ---------- living inside the website (Divi iframe) ---------- */
+const EMBED = window.parent !== window;
+if (EMBED) document.documentElement.classList.add("embedded");
+function scrollToY(y) {
+  if (EMBED) { try { window.parent.postMessage({ lwToolScrollY: Math.max(0, Math.round(y)) }, "*"); } catch (e) {} }
+  else window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+}
+const scrollToEl = e => { if (e) scrollToY(e.getBoundingClientRect().top + window.scrollY - 10); };
+if (EMBED) {   // tell the page how tall the tool is, so the frame always fits
+  let lastH = 0;
+  const report = () => { const h = Math.ceil(document.documentElement.scrollHeight); if (Math.abs(h - lastH) > 4) { lastH = h; try { window.parent.postMessage({ lwToolHeight: h }, "*"); } catch (e) {} } };
+  try { new ResizeObserver(report).observe(document.body); } catch (e) { setInterval(report, 800); }
+  window.addEventListener("load", report);
+}
 const stripTags = h => String(h || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 const esc = t => String(t || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const plain = t => String(t || "").replace(/\[\[|\]\]/g, "");
@@ -516,7 +533,7 @@ function show(id) {
   SECTIONS.forEach(s => $(s).classList.toggle("hidden", s !== id));
   $("#controls").classList.toggle("hidden", id !== "#lessonSec");
   document.body.classList.toggle("vbar", id === "#lessonSec");
-  window.scrollTo({ top: Math.max(0, $("header.top").offsetTop + $("header.top").offsetHeight - 10), behavior: "smooth" });
+  scrollToY($("header.top").offsetTop + $("header.top").offsetHeight - 10);
 }
 function setLevel(lv) {
   state.level = lv;
@@ -759,10 +776,10 @@ function srcList(list, bare) {
 
 async function goDeeper() {
   const a = state.act, rb = $("#reportBox");
-  if (state.report) { rb.scrollIntoView({ behavior: "smooth" }); return; }
+  if (state.report) { scrollToEl(rb); return; }
   rb.innerHTML = "";
   rb.append(el("div", { class: "report" }, el("div", { class: "loading" }, el("div", { class: "spin" }), el("p", { text: "Writing your full report. This takes about 30 seconds..." }))));
-  rb.scrollIntoView({ behavior: "smooth" });
+  scrollToEl(rb);
   try {
     const j = await api({ mode: "report", activity: a.title, summary: summary(), steps: a.steps.map(s => s.name) });
     if (state.act !== a) return;
@@ -907,7 +924,7 @@ async function next(t) {
   if (qi >= queue.length) { queue = []; highlight(null); updateBtns(); return; }
   const item = queue[qi];
   highlight(item);
-  if (item.el && item.el.classList.contains("box")) { const r = item.el.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight - 90) item.el.scrollIntoView({ behavior: "smooth", block: "center" }); }
+  if (!EMBED && item.el && item.el.classList.contains("box")) { const r = item.el.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight - 90) item.el.scrollIntoView({ behavior: "smooth", block: "center" }); }
   const clip = await getClip(item);
   if (queue[qi + 1]) getClip(queue[qi + 1]);   // get the next voice ready while this one talks
   if (t !== token) return;
@@ -976,7 +993,7 @@ $("#ownIn").addEventListener("keydown", e => { if (e.key === "Enter") goOwn(); }
 $("#prevStep").onclick = () => { if (state.step > 0) openStep(state.step - 1, true); };
 $("#skipStep").onclick = () => {
   const last = state.step === state.act.steps.length - 1;
-  if (last) { stopVoice(); $("#endArea").scrollIntoView({ behavior: "smooth" }); }
+  if (last) { stopVoice(); scrollToEl($("#endArea")); }
   else openStep(state.step + 1, true);
 };
 $("#anotherAct").onclick = anotherActivity;
@@ -989,6 +1006,7 @@ $("#cSpeed").onchange = e => { speed = parseFloat(e.target.value) || 1; if (audi
 $("#cClose").onclick = anotherActivity;
 $("#cHome").onclick = () => { stopVoice(); if (state.ctl) state.ctl.abort(); show("#start"); };
 
+if (EMBED) $("#host").after($("#controls"));
 renderBanner(); renderLensChips(); renderAreas(); updateBtns();
 })();
 </script>
