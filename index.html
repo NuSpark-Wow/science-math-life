@@ -266,6 +266,34 @@ section{padding:26px 0}
 @media (max-width:600px){.controls button,.controls select{padding:8px 10px;font-size:13px}.controls .now{width:100%;min-width:0}}
 body.vbar #lwTries{bottom:120px!important}
 @media (min-width:900px){body.vbar #lwTries{bottom:70px!important}}
+/* v2: means bar, key words, light-up, step card, report steps */
+.box p b{color:var(--c)}
+.box .means{margin-top:10px;background:#fff7dc;border-left:5px solid var(--gold);border-radius:10px;padding:8px 11px;font-size:14.5px;color:var(--ink)}
+.box .means b{color:#9a6a00}
+.boxes .box{transition:opacity .35s,transform .35s,box-shadow .35s,border-color .35s}
+.boxes.live .box{opacity:.45;transform:scale(.98)}
+.boxes.live .box.talk{opacity:1;transform:scale(1.035);box-shadow:0 14px 34px rgba(31,42,68,.22);position:relative;z-index:2}
+@media (prefers-reduced-motion:reduce){.boxes .box{transition:none}.boxes.live .box.talk{transform:none}}
+.stepcount{font-size:14px;color:var(--muted);font-weight:700;margin:16px 0 -6px}
+.stepcount b{color:var(--navy)}
+.stepcard{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:18px;color:#fff;background:radial-gradient(circle at 30% 20%,rgba(255,255,255,.18),transparent 55%),linear-gradient(135deg,var(--sc1),var(--sc2))}
+.stepcard .se{font-size:64px;line-height:1;filter:drop-shadow(0 4px 8px rgba(0,0,0,.25))}
+.stepcard .sn{font-size:12px;font-weight:800;letter-spacing:.14em;color:#ffd166}
+.stepcard .st{font-family:Fraunces,Georgia,serif;font-size:22px;font-weight:700;line-height:1.2}
+.keys{margin-top:16px;background:#fff;border:2px solid var(--line);border-radius:16px;padding:14px 18px}
+.keys h4{margin:0 0 8px;color:var(--navy);font-size:15px}
+.keys dl{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 20px;margin:0}
+.keys dl div{font-size:14.5px}
+.keys dt{display:inline;font-weight:800;color:var(--navy)}
+.keys dd{display:inline;margin:0}
+@media (max-width:600px){.keys dl{grid-template-columns:1fr}}
+.rstep{border:2px solid var(--line);border-radius:16px;padding:16px 18px;margin-top:18px}
+.rstep h3{margin-top:0}
+.rstep .lensrow{border-left:5px solid var(--c);background:var(--soft);border-radius:10px;padding:8px 12px;margin:8px 0}
+.rstep .lensrow b.l{color:var(--c)}
+.rstep .else{background:#f3f6f9;border-radius:10px;padding:8px 12px;margin-top:10px}
+.rstep .else ul{margin:4px 0 0;padding-left:20px}
+.report p b,.rstep li b{color:var(--navy)}
 .err{background:#fde8ea;color:#8a1c2b;border-radius:12px;padding:12px 14px;margin:12px 0}
 footer{text-align:center;color:var(--muted);font-size:13px;padding:20px 16px}
 </style>
@@ -338,12 +366,14 @@ footer{text-align:center;color:var(--muted);font-size:13px;padding:20px 16px}
         <button class="btn ghost" id="anotherAct" type="button">🔀 Try Another Activity</button>
       </div>
     </div>
+    <p class="stepcount" id="stepCount"></p>
     <div class="tabs" id="tabs"></div>
     <div class="host" id="host"><div class="mic">🎙️</div><div><b>MR. PAUL</b><p id="hostText"></p></div></div>
     <div class="stepgrid">
       <div class="photo" id="photo"></div>
       <div class="boxes" id="boxes"></div>
     </div>
+    <div id="keys"></div>
     <div class="stepnav">
       <button class="btn ghost" id="prevStep" type="button">← Previous Step</button>
       <button class="btn" id="skipStep" type="button">Skip to Next Step →</button>
@@ -386,6 +416,10 @@ function el(tag, attrs, ...kids) {
   return e;
 }
 const stripTags = h => String(h || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+const esc = t => String(t || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const plain = t => String(t || "").replace(/\[\[|\]\]/g, "");
+// [[key word]] markers from the server become bold words
+const rich = (tag, text, attrs) => el(tag, Object.assign({ html: esc(text).replace(/\[\[([^\]]{1,40})\]\]/g, "<b>$1</b>") }, attrs || {}));
 
 /* ---------- the four experts ---------- */
 const LENS = {
@@ -422,9 +456,22 @@ function wikiPhoto(title) {
   return photoCache.get(k);
 }
 const BAD = /\b(nude|naked|nsfw|sex|erotic|corpse|gore|blood|weapon|gun|logo|advert|box art)\b/i;
-function commonsPhoto(q) {
+const STOP = new Set(["with","from","your","into","onto","that","this","the","and","for","a","an","of","on","in","up","down","out","off","using","doing","making","getting"]);
+const wordsOf = t => String(t || "").toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter(w => w.length > 2 && !STOP.has(w));
+// tries several searches; a photo only counts if its title or description mentions the subject
+async function findPhoto(queries, must) {
+  const need = wordsOf(must).map(w => w.replace(/s$/, ""));
+  for (const q of queries) {
+    if (!q) continue;
+    const p = await commonsPhoto(q, need);
+    if (p) return p;
+  }
+  return null;
+}
+function commonsPhoto(q, need) {
   q = String(q || "").replace(/[^\w\s-]/g, " ").trim().slice(0, 60);
-  const k = "c|" + q;
+  need = need || [];
+  const k = "c|" + q + "|" + need.join(",");
   if (!q) return Promise.resolve(null);
   if (!photoCache.has(k)) photoCache.set(k, (async () => {
     try {
@@ -437,7 +484,9 @@ function commonsPhoto(q) {
         const md = ii.extmetadata || {};
         const lic = stripTags(md.LicenseShortName && md.LicenseShortName.value);
         if (!lic || /fair use|non-free/i.test(lic)) continue;
-        if (BAD.test(p.title) || BAD.test(stripTags(md.ImageDescription && md.ImageDescription.value))) continue;
+        const about = (p.title + " " + stripTags(md.ImageDescription && md.ImageDescription.value) + " " + stripTags(md.ObjectName && md.ObjectName.value)).toLowerCase();
+        if (BAD.test(about)) continue;
+        if (need.length && !need.some(w => about.includes(w))) continue;   // must actually show the subject
         return { url: ii.thumburl || ii.url, page: ii.descriptionurl, credit: (stripTags(md.Artist && md.Artist.value).slice(0, 60) || "Unknown") + " · " + lic };
       }
     } catch (e) {}
@@ -527,7 +576,7 @@ async function loadPicks() {
           el("div", { class: "dots" }, ORDER.filter(l => act.lenses.includes(l)).map(l => el("span", { class: "dot", style: "--c:" + LENS[l].c, text: LENS[l].name })))));
       card.onclick = () => openActivity(act.title);
       box.append(card);
-      commonsPhoto(act.photo || act.title).then(p => { if (p) { ph.textContent = ""; putPhoto(ph, p, act.title); } });
+      findPhoto([act.photo, act.title], act.photo || act.title).then(p => { if (p) { ph.textContent = ""; putPhoto(ph, p, act.title); } });
     });
   } catch (e) {
     box.innerHTML = "";
@@ -594,30 +643,46 @@ function renderLesson() {
   a.steps.forEach((s, i) => t.append(el("button", { class: "tab", type: "button", text: (i + 1) + ". " + s.name, onclick: () => openStep(i, true) })));
 }
 
+const CARD_COLORS = [["#1f6fd1", "#123e7a"], ["#7b4fc9", "#45277d"], ["#2e8b57", "#17573a"], ["#d9701f", "#8a3f0c"]];
+function stepCard(a, s, i) {
+  const c = CARD_COLORS[i % CARD_COLORS.length];
+  return el("div", { class: "stepcard", style: "--sc1:" + c[0] + ";--sc2:" + c[1] },
+    el("div", { class: "se", text: a.emoji || "🔬" }),
+    el("div", { class: "sn", text: "STEP " + (i + 1) + " OF " + a.steps.length }),
+    el("div", { class: "st", text: s.name }));
+}
 function openStep(i, autoplay) {
   const a = state.act; if (!a) return;
   state.step = i;
-  const s = a.steps[i], last = i === a.steps.length - 1;
+  const s = a.steps[i], last = i === a.steps.length - 1, n = a.steps.length;
   [...$("#tabs").children].forEach((b, k) => b.classList.toggle("on", k === i));
+  $("#stepCount").innerHTML = "This activity has <b>" + n + " steps</b> · You're on <b>Step " + (i + 1) + "</b>";
   $("#hostText").textContent = (i === 0 && a.intro ? a.intro + " " : "") + s.intro;
-  const ph = $("#photo"); ph.innerHTML = ""; ph.textContent = a.emoji || "🔬";
-  commonsPhoto(s.photo || a.title).then(p => {
+
+  // photo panel: a colorful step card right away, swapped for a real photo only if one truly matches
+  const ph = $("#photo"); ph.innerHTML = ""; ph.append(stepCard(a, s, i));
+  const subj = a.subject || a.title;
+  findPhoto([s.photo, subj + " " + wordsOf(s.name).slice(0, 2).join(" "), subj], subj).then(p => {
     if (!p || state.act !== a || state.step !== i) return;
-    ph.textContent = "";
-    putPhoto(ph, p, s.name);
-    ph.append(el("div", { class: "credit" }, "Photo: " + p.credit + " · ", el("a", { href: p.page, target: "_blank", rel: "noopener", text: "Wikimedia Commons" })));
+    const img = el("img", { src: p.url, alt: s.name, loading: "lazy" });
+    img.onload = () => { ph.innerHTML = ""; ph.append(img, el("div", { class: "credit" }, "Photo: " + p.credit + " · ", el("a", { href: p.page, target: "_blank", rel: "noopener", text: "Wikimedia Commons" }))); };
   });
-  const bx = $("#boxes"); bx.innerHTML = "";
+
+  const bx = $("#boxes"); bx.innerHTML = ""; bx.classList.remove("live");
   ORDER.forEach(l => {
     const b = s.boxes[l], L = LENS[l];
     const card = el("div", { class: "box" + (b.has ? "" : " empty"), id: "box-" + l, style: "--c:" + L.c + ";--soft:" + L.soft },
       el("h4", {}, el("span", { class: "ic", text: L.icon }), el("span", {}, el("small", { text: L.name }), L.expert)),
-      el("p", { text: b.has ? b.text : "Not much " + L.name.toLowerCase() + " in this step, and that's okay." }),
+      b.has ? rich("p", b.text) : el("p", { text: "Not much " + L.name.toLowerCase() + " in this step, and that's okay." }),
+      b.has && b.means ? el("div", { class: "means" }, el("b", { text: "What This Actually Means: " }), b.means) : null,
       b.has && b.school ? el("div", { class: "school" }, "📚 ", el("b", { text: "In school: " }), b.school) : null);
     bx.append(card);
   });
+  const keys = $("#keys"); keys.innerHTML = "";
+  if (s.keywords && s.keywords.length) keys.append(el("div", { class: "keys" }, el("h4", { text: "🔑 Key Words in This Step" }),
+    el("dl", {}, s.keywords.map(k => el("div", {}, el("dt", { text: k.term + ": " }), el("dd", { text: k.def }))))));
   $("#prevStep").disabled = i === 0;
-  $("#skipStep").textContent = last ? "Finish ✓" : "Skip to Next Step →";
+  $("#skipStep").textContent = last ? "Finish ✓" : "Skip to Step " + (i + 2) + " →";
   renderEnd(last);
   if (autoplay) playStep();
   else stopVoice();
@@ -628,14 +693,14 @@ function stepQueue() {
   const q = [{ voice: "host", text: $("#hostText").textContent, who: "Mr. Paul", el: $("#host") }];
   ORDER.forEach(l => {
     const b = s.boxes[l];
-    if (b.has) q.push({ voice: l, text: b.text + (b.school ? " " + b.school : ""), who: LENS[l].expert, el: $("#box-" + l) });
+    if (b.has) q.push({ voice: l, text: plain(b.text) + (b.means ? " What this actually means: " + b.means : "") + (b.school ? " " + b.school : ""), who: LENS[l].expert, el: $("#box-" + l) });
   });
   if (i === a.steps.length - 1 && a.wrap) q.push({ voice: "host", text: a.wrap, who: "Mr. Paul", el: $("#host") });
   return q;
 }
 function summary() {
   const a = state.act;
-  return a.steps.map((s, i) => "Step " + (i + 1) + ": " + s.name + ". " + ORDER.filter(l => s.boxes[l].has).map(l => LENS[l].name + ": " + s.boxes[l].text).join(" ")).join("\n");
+  return a.steps.map((s, i) => "Step " + (i + 1) + ": " + s.name + ". " + ORDER.filter(l => s.boxes[l].has).map(l => LENS[l].name + ": " + plain(s.boxes[l].text)).join(" ")).join("\n");
 }
 
 /* ---------- end of the lesson: wrap-up, Go Deeper, Ask, sources ---------- */
@@ -647,11 +712,11 @@ function renderEnd(last) {
       el("h3", { text: "That's the science and math of " + a.title.toLowerCase() + "!" }),
       a.wrap ? el("p", { style: "margin:0 0 12px", text: a.wrap }) : null,
       el("div", { class: "row" },
-        el("button", { class: "btn gold", type: "button", text: "📖 Go Deeper: Full Report", onclick: goDeeper }),
+        el("button", { class: "btn gold", type: "button", text: "📖 Go Deeper: Full Step-by-Step Report", onclick: goDeeper }),
         el("button", { class: "btn ghost", type: "button", text: "🔀 Try Another Activity", onclick: anotherActivity }))));
   } else {
     box.append(el("div", { class: "row", style: "margin-top:16px" },
-      el("button", { class: "btn ghost", type: "button", text: "📖 Go Deeper: Full Report", onclick: goDeeper })));
+      el("button", { class: "btn ghost", type: "button", text: "📖 Go Deeper: Full Step-by-Step Report", onclick: goDeeper })));
   }
   if (a.safety) box.append(el("div", { class: "safety" }, el("b", { text: "Safety note: " }), a.safety));
 
@@ -699,48 +764,63 @@ async function goDeeper() {
   rb.append(el("div", { class: "report" }, el("div", { class: "loading" }, el("div", { class: "spin" }), el("p", { text: "Writing your full report. This takes about 30 seconds..." }))));
   rb.scrollIntoView({ behavior: "smooth" });
   try {
-    const j = await api({ mode: "report", activity: a.title, summary: summary() });
+    const j = await api({ mode: "report", activity: a.title, summary: summary(), steps: a.steps.map(s => s.name) });
     if (state.act !== a) return;
     state.report = j;
     renderReport(j);
   } catch (e) { rb.innerHTML = ""; if (e.message !== "gate") rb.append(el("div", { class: "err", text: e.message })); }
 }
 function reportText(j) {
-  const a = state.act, lines = ["The Science and Math of " + a.title + " (Learn...Wow!)", "", j.overview, ""];
-  j.sections.forEach(s => { lines.push((LENS[s.lens] ? LENS[s.lens].name + ": " : "") + s.title); s.paragraphs.forEach(p => lines.push(p)); lines.push(""); });
+  const a = state.act, lines = ["The Science and Math of " + a.title + " (Learn...Wow!)", "", plain(j.overview), ""];
+  j.steps.forEach((st, i) => {
+    lines.push("STEP " + (i + 1) + ": " + st.name);
+    st.summary.forEach(p => lines.push(plain(p)));
+    st.science.forEach(x => lines.push((LENS[x.lens] ? LENS[x.lens].name + ": " : "") + plain(x.text)));
+    if (st.elsewhere.length) { lines.push("Where else you see this:"); st.elsewhere.forEach(e => lines.push("- " + e)); }
+    if (st.keywords.length) { lines.push("Key words:"); st.keywords.forEach(k => lines.push("- " + k.term + ": " + k.def)); }
+    lines.push("");
+  });
   if (j.worked.length) { lines.push("Worked math"); j.worked.forEach(w => { lines.push(w.problem); w.steps.forEach((s, i) => lines.push("  " + (i + 1) + ". " + s)); lines.push("  Answer: " + w.answer); }); lines.push(""); }
   if (j.keyfacts.length) { lines.push("Key facts"); j.keyfacts.forEach(f => lines.push("- " + f)); lines.push(""); }
-  if (j.terms.length) { lines.push("Key terms"); j.terms.forEach(t => lines.push("- " + t.term + ": " + t.def)); lines.push(""); }
   if (j.sources.length) { lines.push("Sources"); j.sources.forEach(s => lines.push("- " + s.title + " " + s.url)); }
   return lines.join("\n");
 }
+const AI_ASK = "Please review this report for accuracy, add anything important it missed, and create a clear, labeled diagram for each step that shows the science and math.";
 function renderReport(j) {
   const a = state.act, rb = $("#reportBox"); rb.innerHTML = "";
   const r = el("div", { class: "report" },
     el("h2", { text: "Go Deeper: " + a.title }),
-    el("p", { style: "font-size:17px", text: j.overview }));
-  j.sections.forEach(s => {
-    const L = LENS[s.lens];
-    r.append(el("h3", { style: L ? "--c:" + L.c : "", text: (L ? L.icon + " " : "") + s.title }));
-    s.paragraphs.forEach(p => r.append(el("p", { text: p })));
+    rich("p", j.overview, { style: "font-size:17px" }));
+  j.steps.forEach((st, i) => {
+    const box = el("div", { class: "rstep" }, el("h3", { text: "Step " + (i + 1) + ": " + st.name }));
+    st.summary.forEach(p => box.append(rich("p", p)));
+    st.science.forEach(x => {
+      const L = LENS[x.lens];
+      const row = el("div", { class: "lensrow", style: L ? "--c:" + L.c + ";--soft:" + L.soft : "--c:var(--navy);--soft:#f3f6f9" }, el("b", { class: "l", text: (L ? L.icon + " " + L.name : "More") + ": " }));
+      row.append(rich("span", x.text));
+      box.append(row);
+    });
+    if (st.elsewhere.length) box.append(el("div", { class: "else" }, el("b", { text: "🌎 Where else you see this" }), el("ul", {}, st.elsewhere.map(e => el("li", { text: e })))));
+    if (st.keywords.length) box.append(el("div", { class: "keys" }, el("h4", { text: "🔑 Key Words in This Step" }),
+      el("dl", {}, st.keywords.map(k => el("div", {}, el("dt", { text: k.term + ": " }), el("dd", { text: k.def }))))));
+    r.append(box);
   });
   if (j.worked.length) {
     r.append(el("h3", { style: "--c:var(--math)", text: "📐 Worked Math" }));
     j.worked.forEach(w => r.append(el("div", { class: "work" }, el("b", { text: w.problem }), el("ol", {}, w.steps.map(s => el("li", { text: s }))), el("div", {}, el("b", { text: "Answer: " }), w.answer))));
   }
-  if (j.keyfacts.length) { r.append(el("h3", { text: "Key Facts" }), el("ul", {}, j.keyfacts.map(f => el("li", { text: f })))); }
-  if (j.terms.length) { r.append(el("h3", { text: "Key Terms" }), el("dl", { class: "terms" }, j.terms.map(t => [el("dt", { text: t.term }), el("dd", { text: t.def })]))); }
-  if (j.think.length) { r.append(el("h3", { text: "Think About It Next Time" }), el("ul", {}, j.think.map(f => el("li", { text: f })))); }
+  if (j.keyfacts.length) r.append(el("h3", { text: "Key Facts" }), el("ul", {}, j.keyfacts.map(f => el("li", { text: f }))));
+  if (j.think.length) r.append(el("h3", { text: "Think About It Next Time" }), el("ul", {}, j.think.map(f => el("li", { text: f }))));
   if (j.sources.length) r.append(srcList(j.sources));
 
   const copyBtn = el("button", { class: "btn ghost", type: "button", text: "📋 Copy Report" });
   copyBtn.onclick = () => copy(reportText(j), copyBtn, "✓ Copied");
-  const aiBtn = el("button", { class: "btn", type: "button", text: "🤖 Copy for Another AI" });
-  aiBtn.onclick = () => copy("Please review this report for accuracy and add anything important it missed. Point out anything that seems wrong.\n\n" + reportText(j), aiBtn, "✓ Copied. Now paste it below");
+  const aiBtn = el("button", { class: "btn", type: "button", text: "🖼️ Copy for ChatGPT or Gemini" });
+  aiBtn.onclick = () => copy(AI_ASK + "\n\n" + reportText(j), aiBtn, "✓ Copied. Now paste it there");
   r.append(el("div", { class: "ai-box" },
-    el("b", { text: "Want another set of AI eyes?" }),
-    el("p", { style: "margin:4px 0 10px", text: "Copy the report with a short review request, then paste it into another AI for a second look." }),
-    el("div", { class: "row" }, copyBtn, aiBtn),
+    el("b", { text: "Want detailed pictures and a second opinion?" }),
+    el("p", { style: "margin:4px 0 10px", text: "Copy this report and paste it into ChatGPT or Gemini. The copy button adds a ready-made request, so they'll draw a diagram for each step, double-check the facts and add anything we missed." }),
+    el("div", { class: "row" }, aiBtn, copyBtn),
     el("div", { style: "margin-top:10px" },
       el("a", { href: "https://chatgpt.com/", target: "_blank", rel: "noopener", text: "ChatGPT ↗" }),
       el("a", { href: "https://gemini.google.com/", target: "_blank", rel: "noopener", text: "Gemini ↗" }),
@@ -762,7 +842,34 @@ function anotherActivity() {
 }
 
 /* ---------- voices: Mr. Paul plus the four experts ---------- */
-let queue = [], qi = 0, audio = null, token = 0, paused = false, muted = false, voiceOff = false, speed = 1;
+let queue = [], qi = 0, audio = null, token = 0, paused = false, muted = false, voiceOff = false, speed = 1, clipRate = 1;
+// Even out the five voices: each clip is measured once, then turned up or down to the same loudness
+// and nudged to the same talking pace. The speed control then moves everyone together.
+let actx = null, outNode = null;
+function audioOut() {
+  if (actx) return actx;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+    actx = new AC();
+    outNode = actx.createDynamicsCompressor();   // a gentle limiter so a boosted voice never distorts
+    outNode.threshold.value = -8; outNode.knee.value = 6; outNode.ratio.value = 8;
+    outNode.connect(actx.destination);
+  } catch (e) { actx = null; }
+  return actx;
+}
+async function measure(buf, text) {
+  const out = { gain: 1, rate: 1 };
+  try {
+    const ctx = audioOut(); if (!ctx) return out;
+    const ab = await new Promise((ok, no) => { const p = ctx.decodeAudioData(buf.slice(0), ok, no); if (p && p.then) p.then(ok, no); });
+    const d = ab.getChannelData(0); let sum = 0, cnt = 0;
+    for (let i = 0; i < d.length; i += 4) { const v = d[i]; if (v > 0.015 || v < -0.015) { sum += v * v; cnt++; } }
+    if (cnt) out.gain = Math.min(2.4, Math.max(0.45, 0.13 / Math.sqrt(sum / cnt)));
+    const words = String(text).split(/\s+/).filter(Boolean).length;
+    if (words > 6 && ab.duration > 2) out.rate = Math.min(1.12, Math.max(0.9, 2.75 / (words / ab.duration)));
+  } catch (e) {}
+  return out;
+}
 const clipCache = new Map();
 function getClip(item) {
   if (voiceOff) return Promise.resolve(null);
@@ -775,7 +882,8 @@ function getClip(item) {
       const j = await r.json();
       const bin = atob(j.audio), u8 = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-      return URL.createObjectURL(new Blob([u8], { type: "audio/mpeg" }));
+      const m = await measure(u8.buffer, item.text);
+      return { url: URL.createObjectURL(new Blob([u8], { type: "audio/mpeg" })), gain: m.gain, rate: m.rate };
     } catch (e) { clipCache.delete(k); return null; }
   })());
   return clipCache.get(k);
@@ -783,6 +891,8 @@ function getClip(item) {
 function highlight(item) {
   document.querySelectorAll(".box.talk,.host.talk").forEach(e => e.classList.remove("talk"));
   if (item && item.el) item.el.classList.add("talk");
+  const bx = document.getElementById("boxes");
+  if (bx) bx.classList.toggle("live", !!(item && item.el && item.el.classList.contains("box")));
   $("#nowSay").textContent = item ? "🎙️ " + item.who + (paused ? " (paused)" : "") : (muted ? "Sound is off" : "Voices ready");
 }
 function playQueue(items) {
@@ -798,14 +908,17 @@ async function next(t) {
   const item = queue[qi];
   highlight(item);
   if (item.el && item.el.classList.contains("box")) { const r = item.el.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight - 90) item.el.scrollIntoView({ behavior: "smooth", block: "center" }); }
-  const url = await getClip(item);
+  const clip = await getClip(item);
   if (queue[qi + 1]) getClip(queue[qi + 1]);   // get the next voice ready while this one talks
   if (t !== token) return;
   const done = () => { if (t !== token) return; qi++; next(t); };
-  if (url) {
-    audio = new Audio(url);
-    audio.preservesPitch = true; audio.playbackRate = speed;
+  if (clip) {
+    audio = new Audio(clip.url);
+    clipRate = clip.rate;
+    audio.preservesPitch = true; audio.playbackRate = speed * clipRate;
     audio.onended = done; audio.onerror = done;
+    const ctx = audioOut();
+    if (ctx) { try { if (ctx.state === "suspended") ctx.resume(); const src = ctx.createMediaElementSource(audio), g = ctx.createGain(); g.gain.value = clip.gain; src.connect(g); g.connect(outNode); } catch (e) {} }
     if (paused) return;
     audio.play().catch(() => { paused = true; updateBtns(); highlight(item); });
   } else if ("speechSynthesis" in window) {   // backup: the browser's own voices
@@ -872,7 +985,7 @@ $("#cPause").onclick = () => paused ? resumeVoice() : pauseVoice();
 $("#cStop").onclick = stopVoice;
 $("#cRestart").onclick = () => { if (state.act) openStep(state.step, true); };
 $("#cMute").onclick = () => { muted = !muted; if (muted) stopVoice(); updateBtns(); highlight(null); };
-$("#cSpeed").onchange = e => { speed = parseFloat(e.target.value) || 1; if (audio) audio.playbackRate = speed; };
+$("#cSpeed").onchange = e => { speed = parseFloat(e.target.value) || 1; if (audio) audio.playbackRate = speed * clipRate; };
 $("#cClose").onclick = anotherActivity;
 $("#cHome").onclick = () => { stopVoice(); if (state.ctl) state.ctl.abort(); show("#start"); };
 
