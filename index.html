@@ -297,6 +297,9 @@ body.vbar #lwTries{bottom:120px!important}
 html.embedded body{padding-bottom:24px}
 html.embedded .controls{position:static;border-radius:16px;margin:-4px 0 16px;box-shadow:none}
 html.embedded body.vbar #lwTries{bottom:12px!important}
+.box.wait p,.rstep.wait p{color:var(--muted)}
+.mini{display:inline-block;width:14px;height:14px;border-radius:50%;border:3px solid #dfe4ea;border-top-color:var(--c,var(--navy));animation:rot .8s linear infinite;vertical-align:-2px;margin-right:6px}
+.retry{margin-top:8px;border:0;border-radius:999px;padding:7px 14px;font-weight:800;background:var(--navy);color:#fff}
 .err{background:#fde8ea;color:#8a1c2b;border-radius:12px;padding:12px 14px;margin:12px 0}
 footer{text-align:center;color:var(--muted);font-size:13px;padding:20px 16px}
 </style>
@@ -624,13 +627,16 @@ async function openActivity(title, fromOwn) {
   clearInterval(loadTimer);
   loadTimer = setInterval(() => { i = (i + 1) % LOAD_LINES.length; $("#loadMsg").textContent = LOAD_LINES[i]; }, 3200);
   try {
-    const j = await api({ mode: "explain", activity: title }, state.ctl.signal);
+    const j = await api({ mode: "outline", activity: title }, state.ctl.signal);
     clearInterval(loadTimer);
     if (!j.ok) return showNotFit(j, title);
-    state.act = j; state.act.asked = title; state.report = null;
+    j.steps.forEach(s => { s.boxes = null; s.keywords = []; s.status = "wait"; });
+    j.sources = []; j.covered = j.planned || [];
+    state.act = j; state.act.asked = title; state.report = null; state.pendingPlay = null;
     renderLesson();
     show("#lessonSec");
     openStep(0, true);
+    loadSteps(j);
   } catch (e) {
     clearInterval(loadTimer);
     if (e.name === "AbortError") return;
@@ -641,6 +647,41 @@ async function openActivity(title, fromOwn) {
     }
   }
 }
+// runs async jobs a couple at a time (keeps under the account's per-minute writing limit)
+async function runPool(jobs, n) {
+  let k = 0;
+  const worker = async () => { while (k < jobs.length) { const job = jobs[k++]; try { await job(); } catch (e) {} } };
+  await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, worker));
+}
+const stepBrief = a => a.steps.map(s => ({ name: s.name, intro: s.intro, focus: s.focus, lenses: s.lenses }));
+async function loadStep(a, i) {
+  const s = a.steps[i];
+  s.status = "loading"; refreshTabs();
+  if (state.act === a && state.step === i) renderStepBody(i);
+  try {
+    const j = await api({ mode: "step", activity: a.title, steps: stepBrief(a), index: i, refs: a.refs });
+    if (state.act !== a) return;
+    s.boxes = j.boxes; s.keywords = j.keywords || []; s.status = "ready";
+    (j.sources || []).forEach(x => { if (!a.sources.some(y => y.url === x.url)) a.sources.push(x); });
+    const ready = a.steps.filter(t => t.status === "ready");
+    a.covered = ORDER.filter(l => ready.some(t => t.boxes[l].has) || (ready.length < a.steps.length && (a.planned || []).includes(l)));
+  } catch (e) {
+    if (state.act !== a) return;
+    s.status = e.message === "gate" ? "wait" : "fail";
+  }
+  refreshHeader(); refreshTabs();
+  if (state.act === a && state.step === i) {
+    renderStepBody(i);
+    if (s.status === "ready" && state.pendingPlay === i && !muted) {
+      state.pendingPlay = null;
+      const ex = expertItems(i);
+      if (queue.length && !paused) queue.push(...ex); else if (!queue.length) playQueue(ex);
+    }
+  }
+  if (state.act === a && state.step === a.steps.length - 1) renderEnd(true);
+}
+function loadSteps(a) { runPool(a.steps.map((s, i) => () => loadStep(a, i)), 2); }
+
 function showNotFit(j, title) {
   show("#areasSec");
   const box = el("div", { class: "err" }, el("div", { text: "Mr. Paul: " + j.message }));
@@ -654,11 +695,19 @@ function showNotFit(j, title) {
 function renderLesson() {
   const a = state.act;
   $("#lTitle").textContent = (a.emoji ? a.emoji + " " : "") + a.title;
-  const f = $("#lFound"); f.innerHTML = "";
+  refreshHeader();
+  const t = $("#tabs"); t.innerHTML = "";
+  a.steps.forEach((s, i) => t.append(el("button", { class: "tab", type: "button", onclick: () => openStep(i, true) })));
+  refreshTabs();
+}
+function refreshHeader() {
+  const a = state.act, f = $("#lFound"); f.innerHTML = "";
   f.append(el("span", { style: "font-size:13px;color:var(--muted);font-weight:700;margin-right:4px", text: "Sciences found: " + a.covered.length + " of 4" }));
   ORDER.forEach(l => f.append(el("span", { class: "dot", style: "--c:" + (a.covered.includes(l) ? LENS[l].c : "#c9ced6"), text: LENS[l].name })));
-  const t = $("#tabs"); t.innerHTML = "";
-  a.steps.forEach((s, i) => t.append(el("button", { class: "tab", type: "button", text: (i + 1) + ". " + s.name, onclick: () => openStep(i, true) })));
+}
+function refreshTabs() {
+  const a = state.act; if (!a) return;
+  [...$("#tabs").children].forEach((b, i) => { const s = a.steps[i]; b.textContent = (i + 1) + ". " + s.name + (s.status === "ready" ? "" : s.status === "fail" ? " ⚠️" : " ⏳"); b.classList.toggle("on", i === state.step); });
 }
 
 const CARD_COLORS = [["#1f6fd1", "#123e7a"], ["#7b4fc9", "#45277d"], ["#2e8b57", "#17573a"], ["#d9701f", "#8a3f0c"]];
@@ -686,7 +735,30 @@ function openStep(i, autoplay) {
     img.onload = () => { ph.innerHTML = ""; ph.append(img, el("div", { class: "credit" }, "Photo: " + p.credit + " · ", el("a", { href: p.page, target: "_blank", rel: "noopener", text: "Wikimedia Commons" }))); };
   });
 
+  renderStepBody(i);
+  $("#prevStep").disabled = i === 0;
+  $("#skipStep").textContent = last ? "Finish ✓" : "Skip to Step " + (i + 2) + " →";
+  renderEnd(last);
+  if (autoplay) {
+    if (s.status === "ready") playStep();
+    else { state.pendingPlay = i; playQueue([hostItem()]); }   // Mr. Paul starts talking while the experts finish writing
+  } else stopVoice();
+}
+function renderStepBody(i) {
+  const a = state.act, s = a.steps[i];
   const bx = $("#boxes"); bx.innerHTML = ""; bx.classList.remove("live");
+  const keys = $("#keys"); keys.innerHTML = "";
+  if (s.status !== "ready") {
+    ORDER.forEach(l => {
+      const L = LENS[l];
+      bx.append(el("div", { class: "box wait", style: "--c:" + L.c + ";--soft:" + L.soft },
+        el("h4", {}, el("span", { class: "ic", text: L.icon }), el("span", {}, el("small", { text: L.name }), L.expert)),
+        s.status === "fail"
+          ? el("div", {}, el("p", { text: "This step didn't come through." }), el("button", { class: "retry", type: "button", text: "↻ Try again", onclick: () => { state.pendingPlay = i; loadStep(a, i); } }))
+          : el("p", {}, el("span", { class: "mini" }), L.expert + " is writing this step...")));
+    });
+    return;
+  }
   ORDER.forEach(l => {
     const b = s.boxes[l], L = LENS[l];
     const card = el("div", { class: "box" + (b.has ? "" : " empty"), id: "box-" + l, style: "--c:" + L.c + ";--soft:" + L.soft },
@@ -696,19 +768,14 @@ function openStep(i, autoplay) {
       b.has && b.school ? el("div", { class: "school" }, "📚 ", el("b", { text: "In school: " }), b.school) : null);
     bx.append(card);
   });
-  const keys = $("#keys"); keys.innerHTML = "";
   if (s.keywords && s.keywords.length) keys.append(el("div", { class: "keys" }, el("h4", { text: "🔑 Key Words in This Step" }),
     el("dl", {}, s.keywords.map(k => el("div", {}, el("dt", { text: k.term + ": " }), el("dd", { text: k.def }))))));
-  $("#prevStep").disabled = i === 0;
-  $("#skipStep").textContent = last ? "Finish ✓" : "Skip to Step " + (i + 2) + " →";
-  renderEnd(last);
-  if (autoplay) playStep();
-  else stopVoice();
 }
 
-function stepQueue() {
-  const a = state.act, i = state.step, s = a.steps[i];
-  const q = [{ voice: "host", text: $("#hostText").textContent, who: "Mr. Paul", el: $("#host") }];
+const hostItem = () => ({ voice: "host", text: $("#hostText").textContent, who: "Mr. Paul", el: $("#host") });
+function expertItems(i) {
+  const a = state.act, s = a.steps[i], q = [];
+  if (s.status !== "ready") return q;
   ORDER.forEach(l => {
     const b = s.boxes[l];
     if (b.has) q.push({ voice: l, text: plain(b.text) + (b.means ? " What this actually means: " + b.means : "") + (b.school ? " " + b.school : ""), who: LENS[l].expert, el: $("#box-" + l) });
@@ -716,10 +783,12 @@ function stepQueue() {
   if (i === a.steps.length - 1 && a.wrap) q.push({ voice: "host", text: a.wrap, who: "Mr. Paul", el: $("#host") });
   return q;
 }
-function summary() {
-  const a = state.act;
-  return a.steps.map((s, i) => "Step " + (i + 1) + ": " + s.name + ". " + ORDER.filter(l => s.boxes[l].has).map(l => LENS[l].name + ": " + plain(s.boxes[l].text)).join(" ")).join("\n");
+function stepQueue() { return [hostItem()].concat(expertItems(state.step)); }
+function stepSummary(i) {
+  const s = state.act.steps[i];
+  return "Step " + (i + 1) + ": " + s.name + ". " + (s.status === "ready" ? ORDER.filter(l => s.boxes[l].has).map(l => LENS[l].name + ": " + plain(s.boxes[l].text)).join(" ") : s.intro);
 }
+function summary() { return state.act.steps.map((s, i) => stepSummary(i)).join("\n"); }
 
 /* ---------- end of the lesson: wrap-up, Go Deeper, Ask, sources ---------- */
 function renderEnd(last) {
@@ -778,19 +847,29 @@ function srcList(list, bare) {
 async function goDeeper() {
   const a = state.act, rb = $("#reportBox");
   if (state.report) { scrollToEl(rb); return; }
-  rb.innerHTML = "";
-  rb.append(el("div", { class: "report" }, el("div", { class: "loading" }, el("div", { class: "spin" }), el("p", { text: "Writing your full report. This takes about 30 seconds..." }))));
-  scrollToEl(rb);
-  try {
-    const j = await api({ mode: "report", activity: a.title, summary: summary(), steps: a.steps.map(s => s.name) });
-    if (state.act !== a) return;
-    state.report = j;
-    renderReport(j);
-  } catch (e) { rb.innerHTML = ""; if (e.message !== "gate") rb.append(el("div", { class: "err", text: e.message })); }
+  const R = state.report = { overview: "", worked: [], keyfacts: [], think: [], sources: [], steps: a.steps.map(() => null), st: a.steps.map(() => "wait"), ex: "wait" };
+  renderReport(R); scrollToEl(rb);
+  const base = { activity: a.title, steps: stepBrief(a), refs: a.refs };
+  const addSrc = list => (list || []).forEach(x => { if (!R.sources.some(y => y.url === x.url)) R.sources.push(x); });
+  const extras = async () => {
+    R.ex = "loading";
+    try { const j = await api(Object.assign({ mode: "rextras", summary: summary() }, base)); Object.assign(R, { overview: j.overview, worked: j.worked, keyfacts: j.keyfacts, think: j.think }); addSrc(j.sources); R.ex = "ready"; }
+    catch (e) { R.ex = "fail"; }
+    if (state.report === R) renderReport(R);
+  };
+  const part = i => async () => {
+    R.st[i] = "loading"; if (state.report === R) renderReport(R);
+    try { const j = await api(Object.assign({ mode: "rstep", index: i, summary: stepSummary(i) }, base)); R.steps[i] = j; addSrc(j.sources); R.st[i] = "ready"; }
+    catch (e) { R.st[i] = "fail"; }
+    if (state.report === R) renderReport(R);
+  };
+  R.retry = i => (i === "ex" ? extras() : part(i)());
+  runPool([extras].concat(a.steps.map((s, i) => part(i))), 2);
 }
 function reportText(j) {
   const a = state.act, lines = ["The Science and Math of " + a.title + " (Learn...Wow!)", "", plain(j.overview), ""];
   j.steps.forEach((st, i) => {
+    if (!st) return;
     lines.push("STEP " + (i + 1) + ": " + st.name);
     st.summary.forEach(p => lines.push(plain(p)));
     st.science.forEach(x => lines.push((LENS[x.lens] ? LENS[x.lens].name + ": " : "") + plain(x.text)));
@@ -806,10 +885,18 @@ function reportText(j) {
 const AI_ASK = "Please review this report for accuracy, add anything important it missed, and create a clear, labeled diagram for each step that shows the science and math.";
 function renderReport(j) {
   const a = state.act, rb = $("#reportBox"); rb.innerHTML = "";
-  const r = el("div", { class: "report" },
-    el("h2", { text: "Go Deeper: " + a.title }),
-    rich("p", j.overview, { style: "font-size:17px" }));
+  const waitLine = (txt, retry) => retry
+    ? el("div", {}, el("p", { text: txt + " didn't come through." }), el("button", { class: "retry", type: "button", text: "↻ Try again", onclick: retry }))
+    : el("p", {}, el("span", { class: "mini" }), "Writing " + txt + "...");
+  const r = el("div", { class: "report" }, el("h2", { text: "Go Deeper: " + a.title }));
+  if (j.overview) r.append(rich("p", j.overview, { style: "font-size:17px" }));
+  else if (j.ex) r.append(waitLine("the overview", j.ex === "fail" ? () => j.retry("ex") : null));
   j.steps.forEach((st, i) => {
+    if (!st) {
+      const nm = a.steps[i] ? a.steps[i].name : "";
+      r.append(el("div", { class: "rstep wait" }, el("h3", { text: "Step " + (i + 1) + ": " + nm }), waitLine("this step", j.st && j.st[i] === "fail" ? () => j.retry(i) : null)));
+      return;
+    }
     const box = el("div", { class: "rstep" }, el("h3", { text: "Step " + (i + 1) + ": " + st.name }));
     st.summary.forEach(p => box.append(rich("p", p)));
     st.science.forEach(x => {
