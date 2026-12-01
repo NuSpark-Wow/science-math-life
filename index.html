@@ -428,7 +428,8 @@ function scrollToY(y) {
 const scrollToEl = e => { if (e) scrollToY(e.getBoundingClientRect().top + window.scrollY - 10); };
 if (EMBED) {   // tell the page how tall the tool is, so the frame always fits
   let lastH = 0;
-  const report = () => { const h = Math.ceil(document.documentElement.scrollHeight); if (Math.abs(h - lastH) > 4) { lastH = h; try { window.parent.postMessage({ lwToolHeight: h }, "*"); } catch (e) {} } };
+  // measure the content itself (not the frame), so the frame can shrink as well as grow
+  const report = () => { const b = document.body, cs = getComputedStyle(b); const h = Math.ceil(b.offsetHeight + parseFloat(cs.marginTop) + parseFloat(cs.marginBottom)); if (h > 200 && Math.abs(h - lastH) > 4) { lastH = h; try { window.parent.postMessage({ lwToolHeight: h }, "*"); } catch (e) {} } };
   try { new ResizeObserver(report).observe(document.body); } catch (e) { setInterval(report, 800); }
   window.addEventListener("load", report);
 }
