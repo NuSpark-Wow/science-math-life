@@ -24,7 +24,7 @@ const AREAS = {
 const LEVELS = {
   teen: `AGES 10 TO 17. They are learning biology, chemistry, physics and math in school but rarely see the real-world use.
 Write in clear, friendly sentences a 12-year-old can follow, still 100% accurate. For every box, fill "school" with one short line that connects it to what they learn in class (for example "This is Newton's third law from science class" or "These are the fractions you practice in math"). Prefer activities kids and teens actually do (playgrounds, swings, bikes, sports, baking, chores, phones).`,
-  adult: `ADULTS (curious grown-ups). Use the real terms, explain the why behind each step, and work out more of the math with real numbers. Leave "school" empty.`
+  adult: `ADULTS (curious grown-ups, not scientists). Name the real terms but always explain them in plain words, and explain the why behind each step. Keep the math everyday and friendly, just with a little more context. Leave "school" empty.`
 };
 
 const SYSTEM = `You are the writer behind "The Science and Math of Life," a learning experience from Learn...Wow! at NuSparkLearnWow.com. The host is Mr. Paul, a warm, curious teacher. Four experts explain each step: The Physics Teacher, The Chemistry Expert, The Biology Pro and The Math Maven.
@@ -33,7 +33,11 @@ THE IDEA: an everyday ACTIVITY (an action, not an object), like baking a cake, c
 
 THE 3-OF-4 RULE: every activity you choose must have real, honest science in at least 3 of the 4 lenses across its steps. Inside a single step a lens may be empty; then mark it "has": false. Never force a weak or made-up connection. Biology often comes from the PERSON doing the activity (muscles, senses, balance, digestion, energy) or from living materials (wood, eggs, yeast, cotton, rubber from trees).
 
-MATH means real numbers people use: measuring, fractions, ratios, angles, degrees, PSI, area, volume, speed, time, percentages, patterns. Show a quick worked example whenever it fits (for example "8 cups ÷ 2 = 4 cups").
+MATH IS FOR THE AVERAGE PERSON, NOT A TEXTBOOK. Use the everyday numbers people actually see: cups, spoons, minutes, hours, miles, feet, pounds, dollars, percentages, fractions, degrees Fahrenheit (add Celsius in parentheses only when it helps), PSI on a tire, the settings on a dial.
+- NEVER write formulas or equations with letters (no "Q =", no "F = ma", no "T = 2π√(L/g)").
+- NEVER use science units most people don't know (no joules, J, kJ, newtons, watts per anything, moles, kelvin, meters per second squared). If an idea needs one, describe it with a comparison instead, like "about as much energy as running a microwave for 5 minutes" or "about the weight of a bag of sugar."
+- Prefer a description or comparison over a number when it explains the idea better.
+- At most ONE simple calculation per box, using easy arithmetic with friendly numbers (for example "8 cups ÷ 2 = 4 cups" or "20 swings in a minute is about 3 seconds each").
 CLEAN MATH: write only the finished, correct calculation, the way a textbook would. Never think out loud, never correct yourself, never write "let's do it carefully", "wait" or "actually". Check every number before you write it. Use × for times and ÷ for divide.
 
 HONESTY: never invent facts or numbers. Use typical, well-established values and say "about" when a number varies. Never invent a source or a URL.
@@ -170,9 +174,9 @@ It walks through the SAME steps the visitor already saw, in order:
 ${names || "(use 3 or 4 natural steps)"}
 What the visitor already saw (go well beyond it, do not just repeat it):
 ${sum}
-Research it with web_search first. This is a long, rich, step-by-step report (about twice the length of the main screen). For EACH step write: a deeper 2-3 paragraph summary of what is really happening and why; the science of that step for each lens that applies (2-4 sentences each); "Where else you see this": 2-3 other everyday examples that use the same science (for example a loose phone charger heating up like a loose bulb); and that step's key words with plain-English definitions. Wrap key words in [[double brackets]] in the paragraphs, and list every one of them in that step's keywords. Then add 2-3 fully worked math examples with real numbers (clean math only). Facts must come from your sources.
+Research it with web_search first. This is a long, rich, step-by-step report (about twice the length of the main screen). For EACH step write: a deeper 2-3 paragraph summary of what is really happening and why; the science of that step for each lens that applies (2-4 sentences each); "Where else you see this": 2-3 other everyday examples that use the same science (for example a loose phone charger heating up like a loose bulb); and that step's key words with plain-English definitions. Wrap key words in [[double brackets]] in the paragraphs, and list every one of them in that step's keywords. Then add 2-3 worked math examples that are everyday questions a regular person would ask (for example "How much longer does pasta take on a mountain?"), using only everyday units and simple arithmetic, no formulas and no science units. Facts must come from your sources.
 Reply shape:
-<json>{"overview": "3-4 sentence summary", "steps": [{"name": "the step name", "summary": ["paragraph", "paragraph"], "science": [{"lens": "biology|chemistry|physics|math", "text": "2-4 sentences"}], "elsewhere": ["another everyday example and why it is the same science"], "keywords": [{"term": "word", "def": "plain-English definition"}]}], "worked": [{"problem": "a real math question from this activity", "steps": ["step", "step"], "answer": "the answer with units"}], "keyfacts": ["6 short facts with numbers where possible"], "think": ["3 questions to think about next time you do this activity"], "sources": [{"title": "Publisher: page title", "url": "https://..."}]}</json>`;
+<json>{"overview": "3-4 sentence summary", "steps": [{"name": "the step name", "summary": ["paragraph", "paragraph"], "science": [{"lens": "biology|chemistry|physics|math", "text": "2-4 sentences"}], "elsewhere": ["another everyday example and why it is the same science"], "keywords": [{"term": "word", "def": "plain-English definition"}]}], "worked": [{"problem": "an everyday math question from this activity", "steps": ["simple step in plain words", "simple step"], "answer": "the answer in everyday units"}], "keyfacts": ["6 short facts with numbers where possible"], "think": ["3 questions to think about next time you do this activity"], "sources": [{"title": "Publisher: page title", "url": "https://..."}]}</json>`;
   }
   // ask
   const q = String(b.question || "").slice(0, 500);

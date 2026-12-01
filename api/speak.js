@@ -6,10 +6,10 @@
 
 const VOICES = {
   host:      { env: "VOICE_HOST",      id: "sumSx72mO93d2i8Wl5q0", name: "Mr. Paul (Paul M, newscaster clone)" },
-  physics:   { env: "VOICE_PHYSICS",   id: "x8EpqJ1pKzP4vo35tTCm", name: "The Physics Teacher (David)" },
+  physics:   { env: "VOICE_PHYSICS",   id: "Gfpl8Yo74Is0W6cPUWWT", name: "The Physics Teacher (Max)" },
   chemistry: { env: "VOICE_CHEMISTRY", id: "c1uwEpPUcC16tq1udqxk", name: "The Chemistry Expert (Harper)" },
   biology:   { env: "VOICE_BIOLOGY",   id: "nzFihrBIvB34imQBuxub", name: "The Biology Pro (Josh)" },
-  math:      { env: "VOICE_MATH",      id: "WsU5LnUoaSi3ZJ4KjCD8", name: "The Math Maven (Sam)" }
+  math:      { env: "VOICE_MATH",      id: "oAoF4NpW2Aqxplg9HdYB", name: "The Math Maven (Stephanie)" }
 };
 const voiceId = who => process.env[VOICES[who].env] || VOICES[who].id;
 const modelFor = who => (who === "host" && process.env.HOST_MODEL) || process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5";
