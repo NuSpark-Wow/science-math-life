@@ -468,7 +468,7 @@ Focus ONLY on what is new in this step. Do not repeat ideas or key words that be
 Fill all four expert boxes, 2-4 sentences each. Mark a box "has": false when that lens truly is not part of THIS step. Likely lenses here: ${(Array.isArray(s.lenses) ? s.lenses : []).join(", ") || "decide"}.
 Write the "means" sentence by itself, without the words "What This Actually Means" in front.${r.block}
 Reply shape:
-<json>{"boxes": {"biology": ${BOX}, "chemistry": ${BOX}, "physics": ${BOX}, "math": ${BOX}}, "keywords": [{"term": "a bracketed word from this step", "def": "plain-English definition, one short sentence"}], "sources": [{"title": "Publisher: page title", "url": "https://..."}]}</json>`, 3200), j => j && j.boxes, deadline)));
+<json>{"boxes": {"biology": ${BOX}, "chemistry": ${BOX}, "physics": ${BOX}, "math": ${BOX}}, "keywords": [{"term": "a bracketed word from this step", "def": "plain-English definition, one short sentence"}], "sources": [{"title": "Publisher: page title", "url": "https://..."}]}</json>`, 5000), j => j && j.boxes, deadline)));
   const merged = { ok: true, title: outline.title, emoji: outline.emoji, subject: outline.subject, intro: outline.intro, wrap: outline.wrap, safety: outline.safety, sources: [],
     steps: steps.map((s, i) => written[i] ? { name: s.name, intro: s.intro, photo: s.photo, boxes: written[i].boxes, keywords: written[i].keywords } : null).filter(Boolean) };
   written.forEach(w => { if (w && Array.isArray(w.sources)) merged.sources.push(...w.sources); });
@@ -489,16 +489,16 @@ The steps are:
 ${list}
 What the visitor already saw (go well beyond it, do not repeat it):
 ${sum}
-Write ONLY step ${i + 1}: "${n}". Include: a deeper 2-3 paragraph summary of what is really happening and why; the science of this step for each lens that applies (2-4 sentences each); "Where else you see this": 2-3 other everyday examples that use the same science; and this step's key words with plain-English definitions. Wrap key words in [[double brackets]] and list every one in keywords.${r.block}
+Write ONLY step ${i + 1}: "${n}". Include: a deeper 2-3 paragraph summary of what is really happening and why; the science of this step for each lens that applies (2-4 sentences each); "Where else you see this": 2-3 other everyday examples that use the same science; and this step's key words with plain-English definitions. Wrap key words in [[double brackets]] and list every one in keywords. Keep the whole answer under 550 words, and list at most 4 sources.${r.block}
 Reply shape:
-<json>{"name": "${n.replace(/"/g, "'")}", "summary": ["paragraph", "paragraph"], "science": [{"lens": "biology|chemistry|physics|math", "text": "2-4 sentences"}], "elsewhere": ["another everyday example and why it is the same science"], "keywords": [{"term": "word", "def": "plain-English definition"}], "sources": [{"title": "Publisher: page title", "url": "https://..."}]}</json>`, 3500, FAST_MODEL), j => j && Array.isArray(j.summary) && j.summary.length, deadline));
+<json>{"name": "${n.replace(/"/g, "'")}", "summary": ["paragraph", "paragraph"], "science": [{"lens": "biology|chemistry|physics|math", "text": "2-4 sentences"}], "elsewhere": ["another everyday example and why it is the same science"], "keywords": [{"term": "word", "def": "plain-English definition"}], "sources": [{"title": "Publisher: page title", "url": "https://..."}]}</json>`, 8000, FAST_MODEL), j => j && Array.isArray(j.summary) && j.summary.length, deadline));
   const extrasJob = withRetry(() => askJSON(`Audience: ${LEVELS[level]}
 This is the summary part of a "Go Deeper" report on the science and math of: ${act}
 Steps: ${names.join("; ")}
 What the visitor already saw: ${sum}
-Write: a 3-4 sentence overview; 2-3 worked math examples that are everyday questions a regular person would ask (for example "How much longer does pasta take on a mountain?"), using only everyday units and simple arithmetic, no formulas and no science units; 6 short key facts with numbers where possible; and 3 questions to think about next time.${r.block}
+Write: a 3-4 sentence overview; 2-3 worked math examples that are everyday questions a regular person would ask (for example "How much longer does pasta take on a mountain?"), using only everyday units and simple arithmetic, no formulas and no science units; 6 short key facts with numbers where possible; and 3 questions to think about next time. Keep the whole answer under 450 words, and list at most 4 sources.${r.block}
 Reply shape:
-<json>{"overview": "3-4 sentences", "worked": [{"problem": "an everyday math question", "steps": ["simple step in plain words"], "answer": "the answer in everyday units"}], "keyfacts": ["fact"], "think": ["question"], "sources": [{"title": "Publisher: page title", "url": "https://..."}]}</json>`, 2500, FAST_MODEL), j => j && j.overview, deadline);
+<json>{"overview": "3-4 sentences", "worked": [{"problem": "an everyday math question", "steps": ["simple step in plain words"], "answer": "the answer in everyday units"}], "keyfacts": ["fact"], "think": ["question"], "sources": [{"title": "Publisher: page title", "url": "https://..."}]}</json>`, 6000, FAST_MODEL), j => j && j.overview, deadline);
   const [extras, ...steps] = await Promise.all([extrasJob, ...stepJobs]);
   const merged = Object.assign({ worked: [], keyfacts: [], think: [] }, extras || { overview: "" }, { steps: steps.filter(Boolean), sources: [] });
   [extras, ...steps].forEach(x => { if (x && Array.isArray(x.sources)) merged.sources.push(...x.sources); });
@@ -553,7 +553,7 @@ Focus ONLY on what is new in this step. Do not repeat ideas or key words that be
 Fill all four expert boxes, 2-4 sentences each. Mark a box "has": false when that lens truly is not part of THIS step. Likely lenses here: ${(Array.isArray(st.lenses) ? st.lenses : []).join(", ") || "decide"}.
 Write the "means" sentence by itself, without the words "What This Actually Means" in front.${r.block}
 Reply shape:
-<json>{"boxes": {"biology": ${BOX}, "chemistry": ${BOX}, "physics": ${BOX}, "math": ${BOX}}, "keywords": [{"term": "a bracketed word from this step", "def": "plain-English definition, one short sentence"}], "sources": [{"title": "Publisher: page title", "url": "https://..."}]}</json>`, 3200), j => j && j.boxes, deadline);
+<json>{"boxes": {"biology": ${BOX}, "chemistry": ${BOX}, "physics": ${BOX}, "math": ${BOX}}, "keywords": [{"term": "a bracketed word from this step", "def": "plain-English definition, one short sentence"}], "sources": [{"title": "Publisher: page title", "url": "https://..."}]}</json>`, 5000), j => j && j.boxes, deadline);
   if (!j) return null;
   // clean the one step's boxes the same way whole activities are cleaned
   const keywords = cleanKeywords(j.keywords, 6);
@@ -579,9 +579,9 @@ The steps are:
 ${stepList(b)}
 What the visitor already saw in this step (go well beyond it, do not repeat it):
 ${String(b.summary || "").slice(0, 1800)}
-Write ONLY step ${i + 1}: "${n}". Include: a deeper 2-3 paragraph summary of what is really happening and why; the science of this step for each lens that applies (2-4 sentences each); "Where else you see this": 2-3 other everyday examples that use the same science; and this step's key words with plain-English definitions. Wrap key words in [[double brackets]] and list every one in keywords.${r.block}
+Write ONLY step ${i + 1}: "${n}". Include: a deeper 2-3 paragraph summary of what is really happening and why; the science of this step for each lens that applies (2-4 sentences each); "Where else you see this": 2-3 other everyday examples that use the same science; and this step's key words with plain-English definitions. Wrap key words in [[double brackets]] and list every one in keywords. Keep the whole answer under 550 words, and list at most 4 sources.${r.block}
 Reply shape:
-<json>{"summary": ["paragraph", "paragraph"], "science": [{"lens": "biology|chemistry|physics|math", "text": "2-4 sentences"}], "elsewhere": ["another everyday example and why it is the same science"], "keywords": [{"term": "word", "def": "plain-English definition"}], "sources": [{"title": "Publisher: page title", "url": "https://..."}]}</json>`, 3500, FAST_MODEL), j => j && Array.isArray(j.summary) && j.summary.length, deadline);
+<json>{"summary": ["paragraph", "paragraph"], "science": [{"lens": "biology|chemistry|physics|math", "text": "2-4 sentences"}], "elsewhere": ["another everyday example and why it is the same science"], "keywords": [{"term": "word", "def": "plain-English definition"}], "sources": [{"title": "Publisher: page title", "url": "https://..."}]}</json>`, 8000, FAST_MODEL), j => j && Array.isArray(j.summary) && j.summary.length, deadline);
   if (!j) return null;
   const c = cleanReport({ overview: "", steps: [Object.assign({ name: n }, j)] }, r.retrieved);
   return c ? Object.assign({ index: i }, c.steps[0], { sources: c.sources }) : null;
@@ -594,9 +594,9 @@ async function pieceReportExtras(b, level) {
 This is the summary part of a "Go Deeper" report on the science and math of: ${clip(b.activity, 120)}
 Steps: ${names}
 What the visitor already saw: ${String(b.summary || "").slice(0, 3000)}
-Write: a 3-4 sentence overview; 2-3 worked math examples that are everyday questions a regular person would ask (for example "How much longer does pasta take on a mountain?"), using only everyday units and simple arithmetic, no formulas and no science units; 6 short key facts with numbers where possible; and 3 questions to think about next time.${r.block}
+Write: a 3-4 sentence overview; 2-3 worked math examples that are everyday questions a regular person would ask (for example "How much longer does pasta take on a mountain?"), using only everyday units and simple arithmetic, no formulas and no science units; 6 short key facts with numbers where possible; and 3 questions to think about next time. Keep the whole answer under 450 words, and list at most 4 sources.${r.block}
 Reply shape:
-<json>{"overview": "3-4 sentences", "worked": [{"problem": "an everyday math question", "steps": ["simple step in plain words"], "answer": "the answer in everyday units"}], "keyfacts": ["fact"], "think": ["question"], "sources": [{"title": "Publisher: page title", "url": "https://..."}]}</json>`, 2500, FAST_MODEL), j => j && j.overview, deadline);
+<json>{"overview": "3-4 sentences", "worked": [{"problem": "an everyday math question", "steps": ["simple step in plain words"], "answer": "the answer in everyday units"}], "keyfacts": ["fact"], "think": ["question"], "sources": [{"title": "Publisher: page title", "url": "https://..."}]}</json>`, 6000, FAST_MODEL), j => j && j.overview, deadline);
   if (!j) return null;
   const c = cleanReport({ overview: j.overview, worked: j.worked, keyfacts: j.keyfacts, think: j.think, sources: j.sources, steps: [{ name: "x", summary: ["x"] }] }, r.retrieved);
   return c ? { overview: c.overview, worked: c.worked, keyfacts: c.keyfacts, think: c.think, sources: c.sources } : null;
