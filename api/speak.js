@@ -7,9 +7,9 @@
 const VOICES = {
   host:      { env: "VOICE_HOST",      id: "sumSx72mO93d2i8Wl5q0", name: "Mr. Paul (Paul M, newscaster clone)" },
   physics:   { env: "VOICE_PHYSICS",   id: "x8EpqJ1pKzP4vo35tTCm", name: "The Physics Teacher (David)" },
-  chemistry: { env: "VOICE_CHEMISTRY", id: "W3Rk2MrllOWWYVX9H2B1", name: "The Chemistry Expert (Marina)" },
+  chemistry: { env: "VOICE_CHEMISTRY", id: "c1uwEpPUcC16tq1udqxk", name: "The Chemistry Expert (Harper)" },
   biology:   { env: "VOICE_BIOLOGY",   id: "nzFihrBIvB34imQBuxub", name: "The Biology Pro (Josh)" },
-  math:      { env: "VOICE_MATH",      id: "oClOrzqamOXmtcB8iqTj", name: "The Math Maven (Emma)" }
+  math:      { env: "VOICE_MATH",      id: "WsU5LnUoaSi3ZJ4KjCD8", name: "The Math Maven (Sam)" }
 };
 const voiceId = who => process.env[VOICES[who].env] || VOICES[who].id;
 const modelFor = who => (who === "host" && process.env.HOST_MODEL) || process.env.ELEVENLABS_MODEL || "eleven_flash_v2_5";
@@ -43,7 +43,7 @@ module.exports = async (req, res) => {
 
   const b = req.body || {};
   const who = VOICES[b.voice] ? b.voice : "host";
-  const text = String(b.text || "").replace(/\s+/g, " ").trim().slice(0, 1500);
+  const text = String(b.text || "").replace(/\[\[|\]\]/g, "").replace(/\s+/g, " ").trim().slice(0, 1500);
   if (!text) return res.status(400).json({ error: "empty" });
   const ck = who + "|" + text;
   if (cache.has(ck)) return res.json(cache.get(ck));

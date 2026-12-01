@@ -34,10 +34,13 @@ THE IDEA: an everyday ACTIVITY (an action, not an object), like baking a cake, c
 THE 3-OF-4 RULE: every activity you choose must have real, honest science in at least 3 of the 4 lenses across its steps. Inside a single step a lens may be empty; then mark it "has": false. Never force a weak or made-up connection. Biology often comes from the PERSON doing the activity (muscles, senses, balance, digestion, energy) or from living materials (wood, eggs, yeast, cotton, rubber from trees).
 
 MATH means real numbers people use: measuring, fractions, ratios, angles, degrees, PSI, area, volume, speed, time, percentages, patterns. Show a quick worked example whenever it fits (for example "8 cups ÷ 2 = 4 cups").
+CLEAN MATH: write only the finished, correct calculation, the way a textbook would. Never think out loud, never correct yourself, never write "let's do it carefully", "wait" or "actually". Check every number before you write it. Use × for times and ÷ for divide.
 
 HONESTY: never invent facts or numbers. Use typical, well-established values and say "about" when a number varies. Never invent a source or a URL.
 
 SAFETY: describe everyday activities only; never give instructions for anything dangerous. When a step involves a hazard (heat, a jack, electricity, chemicals), you may mention one short safety note.
+
+KEY WORDS: in each expert's text, wrap the 1-2 most important science words in double square brackets, like [[filament]] or [[resistance]]. Every bracketed word must also appear in that step's "keywords" list with a plain-English definition anyone can understand.
 
 STYLE: plain text, no markdown, no asterisks, no emoji inside sentences. National examples only (no local landmarks or local brands). No brand names. Never call the tool "free." Never put citation tags or markup in the JSON text.
 
@@ -131,8 +134,8 @@ const clip = (s, n) => cleanText(s).slice(0, n);
 // const okVerdict = v => (["true", "partly", "busted", "none"].includes(v) ? v : "none");
 
 // ---------- prompts
-const BOX = `{"has": true or false, "text": "2-4 sentences in plain words, spoken aloud by this expert (empty if has is false)", "school": "one short school connection line (ages 10-17 only, otherwise empty)"}`;
-const EXPLAIN_SHAPE = `{"ok": true, "title": "the activity, short (for example Baking a Cake)", "emoji": "one emoji", "intro": "Mr. Paul's 1-2 sentence opening", "steps": [{"name": "short step name (for example Mixing the Batter)", "intro": "Mr. Paul's 1-2 sentences introducing the step", "photo": "3-5 plain words to find a real photo of this step", "boxes": {"biology": ${BOX}, "chemistry": ${BOX}, "physics": ${BOX}, "math": ${BOX}}}], "wrap": "Mr. Paul's 1-2 sentence closing thought", "safety": "one short safety note, or empty", "sources": [{"title": "Publisher: page title", "url": "https://..."}]}`;
+const BOX = `{"has": true or false, "text": "2-4 sentences, spoken aloud by this expert, with key words in [[double brackets]] (empty if has is false)", "means": "What This Actually Means: ONE short plain-English sentence a 10-year-old would get (empty if has is false)", "school": "one short school connection line (ages 10-17 only, otherwise empty)"}`;
+const EXPLAIN_SHAPE = `{"ok": true, "title": "the activity, short (for example Baking a Cake)", "emoji": "one emoji", "intro": "Mr. Paul's 1-2 sentence opening", "subject": "the main real-world object in 1-3 plain words (for example light bulb, clothes iron, swing set)", "steps": [{"name": "short step name (for example Mixing the Batter)", "intro": "Mr. Paul's 1-2 sentences introducing the step", "photo": "2-4 plain words for a real photo of this step that ALWAYS include the subject (for example: light bulb socket)", "boxes": {"biology": ${BOX}, "chemistry": ${BOX}, "physics": ${BOX}, "math": ${BOX}}, "keywords": [{"term": "a bracketed word from this step", "def": "plain-English definition, one short sentence"}]}], "wrap": "Mr. Paul's 1-2 sentence closing thought that ends by inviting them to the Go Deeper report for the full story, more examples and key words", "safety": "one short safety note, or empty", "sources": [{"title": "Publisher: page title", "url": "https://..."}]}`;
 
 function modePrompt(mode, b) {
   const level = b.level === "teen" ? "teen" : "adult";
@@ -159,14 +162,17 @@ Reply shape:
 <json>${EXPLAIN_SHAPE}</json>`;
   }
   if (mode === "report") {
-    const sum = String(b.summary || "").slice(0, 3500);
+    const sum = String(b.summary || "").slice(0, 4000);
+    const names = (Array.isArray(b.steps) ? b.steps : []).slice(0, 4).map((n, i) => (i + 1) + ". " + String(n).slice(0, 80)).join("\n");
     return `Audience: ${LEVELS[level]}
 Write a "Go Deeper" report on the science and math of this activity: ${act}
+It walks through the SAME steps the visitor already saw, in order:
+${names || "(use 3 or 4 natural steps)"}
 What the visitor already saw (go well beyond it, do not just repeat it):
 ${sum}
-Research it with web_search first. This is a long, rich report (about twice the length of a normal article section): for each lens that applies, 3-4 paragraphs of 3-4 sentences each, covering how it works, the key ideas and a real-world connection. Skip a lens only if it truly does not apply. Math gets 2-3 fully worked examples with real numbers. Facts must come from your sources.
+Research it with web_search first. This is a long, rich, step-by-step report (about twice the length of the main screen). For EACH step write: a deeper 2-3 paragraph summary of what is really happening and why; the science of that step for each lens that applies (2-4 sentences each); "Where else you see this": 2-3 other everyday examples that use the same science (for example a loose phone charger heating up like a loose bulb); and that step's key words with plain-English definitions. Wrap key words in [[double brackets]] in the paragraphs, and list every one of them in that step's keywords. Then add 2-3 fully worked math examples with real numbers (clean math only). Facts must come from your sources.
 Reply shape:
-<json>{"overview": "3-4 sentence summary", "sections": [{"lens": "biology|chemistry|physics|math", "title": "short section title", "paragraphs": ["paragraph", "paragraph", "paragraph"]}], "worked": [{"problem": "a real math question from this activity", "steps": ["step", "step"], "answer": "the answer with units"}], "keyfacts": ["6 short facts with numbers where possible"], "terms": [{"term": "word", "def": "plain definition"}], "think": ["3 questions to think about next time you do this activity"], "sources": [{"title": "Publisher: page title", "url": "https://..."}]}</json>`;
+<json>{"overview": "3-4 sentence summary", "steps": [{"name": "the step name", "summary": ["paragraph", "paragraph"], "science": [{"lens": "biology|chemistry|physics|math", "text": "2-4 sentences"}], "elsewhere": ["another everyday example and why it is the same science"], "keywords": [{"term": "word", "def": "plain-English definition"}]}], "worked": [{"problem": "a real math question from this activity", "steps": ["step", "step"], "answer": "the answer with units"}], "keyfacts": ["6 short facts with numbers where possible"], "think": ["3 questions to think about next time you do this activity"], "sources": [{"title": "Publisher: page title", "url": "https://..."}]}</json>`;
   }
   // ask
   const q = String(b.question || "").slice(0, 500);
@@ -274,6 +280,51 @@ async function callClaudeSearch(userPrompt, maxSearches, maxTokens) {
   return { text: finalText, retrieved };
 }
 
+// ---------- clean math: remove "thinking out loud" and fix any arithmetic that doesn't add up
+const NUM = "-?\\d[\\d,]*(?:\\.\\d+)?";
+function evalExpr(e) {
+  const t = String(e).replace(/,(?=\d{3}\b)/g, "").replace(/[×x*]/g, "*").replace(/[÷]/g, "/").replace(/\s+/g, "");
+  if (!/^[-\d.+*/()]+$/.test(t) || !/[+*/]|\d-\d/.test(t)) return null;
+  try { const v = Function('"use strict";return (' + t + ")")(); return isFinite(v) ? v : null; } catch (e2) { return null; }
+}
+function fmt(v, like) {
+  const dec = (String(like).split(".")[1] || "").length;
+  const r = Math.round(v * Math.pow(10, dec)) / Math.pow(10, dec);
+  return dec ? r.toFixed(dec) : (Math.abs(r) >= 1000 ? r.toLocaleString("en-US") : String(r));
+}
+function cleanMath(text) {
+  let t = String(text || "")
+    .replace(/\s*(\d[\d\s×x*÷/+\-.,]*)?\.\.\.\s*(let'?s|let us)\s+(do|work|try|redo|check)\s+(it|that|this)\s*(again\s*)?(carefully|properly|step by step)?\s*:?\s*/gi, " ")
+    .replace(/\b(wait|actually|oops|hmm)\s*,\s*/gi, "")
+    .replace(/\s{2,}/g, " ");
+  // "a op b = c" or chains "a op b = c op d = e": the final number must match the first expression
+  const chain = new RegExp("((?:" + NUM + "\\s*[×x*÷/+\\-]\\s*)+" + NUM + ")((?:\\s*=\\s*(?:(?:" + NUM + "\\s*[×x*÷/+\\-]\\s*)+)?" + NUM + ")+)", "g");
+  t = t.replace(chain, (m, first, rest) => {
+    const v = evalExpr(first); if (v === null) return m;
+    const norm = x => x.replace(/\s+/g, "").replace(/[x*]/g, "×");
+    const parts = rest.split("=").slice(1).map(x => x.trim()).filter(x => norm(x) !== norm(first));   // drop a repeated calculation
+    if (!parts.length) return first.trim() + " = " + fmt(v, "1");
+    const fixed = parts.map(part => {
+      const pv = evalExpr(part);
+      if (pv !== null) return Math.abs(pv - v) <= Math.max(0.011, Math.abs(v) * 0.011) ? part : null;   // a wrong middle step
+      const n = parseFloat(part.replace(/,/g, ""));
+      return Math.abs(n - v) <= Math.max(0.011, Math.abs(v) * 0.011) ? part : fmt(v, part.replace(/,/g, ""));
+    });
+    if (fixed.some(x => x === null)) return first.trim() + " = " + fmt(v, parts[parts.length - 1].replace(/,/g, ""));
+    return first.trim() + " = " + fixed.join(" = ");
+  });
+  return t.trim();
+}
+// key words: [[word]] markers stay (the page bolds them); only words with a definition keep their brackets
+function cleanKeywords(list, n) {
+  return (Array.isArray(list) ? list : []).slice(0, n || 6).map(k => k && ({ term: clip(String(k.term || "").replace(/[\[\]]/g, ""), 40), def: clip(k.def, 220) })).filter(k => k && k.term && k.def);
+}
+function keepMarks(text, keys) {
+  const set = new Set(keys.map(k => k.term.toLowerCase()));
+  return String(text || "").replace(/\[\[([^\]]{1,40})\]\]/g, (m, w) => (set.has(w.toLowerCase()) ? m : w));
+}
+const richClip = (s, n, keys) => keepMarks(cleanMath(clip(s, n)), keys);
+
 // ---------- cleaners: everything that reaches the page is trimmed and checked
 const arr = (a, n, len) => (Array.isArray(a) ? a : []).slice(0, n).map(x => clip(x, len)).filter(Boolean);
 const lensOf = v => (LENSES.includes(v) ? v : "general");
@@ -300,34 +351,42 @@ function cleanExplain(j, retrieved, level) {
   const steps = [];
   for (const s of (Array.isArray(j && j.steps) ? j.steps : []).slice(0, 4)) {
     if (!s || !clip(s.name, 3)) continue;
+    const keywords = cleanKeywords(s.keywords, 6);
     const boxes = {};
     for (const l of LENSES) {
       const bx = (s.boxes && s.boxes[l]) || {};
-      const text = clip(bx.text, 700);
+      const text = richClip(bx.text, 760, keywords);
       const has = bx.has !== false && text.length > 20;
-      boxes[l] = { has, text: has ? text : "", school: has && level === "teen" ? clip(bx.school, 200) : "" };
+      boxes[l] = { has, text: has ? text : "", means: has ? cleanMath(clip(bx.means, 200)) : "", school: has && level === "teen" ? clip(bx.school, 200) : "" };
     }
-    steps.push({ name: clip(s.name, 70), intro: clip(s.intro, 300), photo: clip(s.photo, 60), boxes });
+    steps.push({ name: clip(s.name, 70), intro: clip(s.intro, 300), photo: clip(s.photo, 60), boxes, keywords });
   }
   if (steps.length < 2) return null;
   const covered = LENSES.filter(l => steps.some(s => s.boxes[l].has));
   if (covered.length < 3) return null;   // the 3-of-4 rule
   return {
-    ok: true, title: clip(j.title, 80), emoji: clip(j.emoji, 8), intro: clip(j.intro, 400), steps, covered,
+    ok: true, title: clip(j.title, 80), emoji: clip(j.emoji, 8), subject: clip(j.subject, 40), intro: clip(j.intro, 400), steps, covered,
     wrap: clip(j.wrap, 400), safety: clip(j.safety, 300), sources: verifySources(j.sources, retrieved)
   };
 }
 
 function cleanReport(j, retrieved) {
-  const sections = (Array.isArray(j.sections) ? j.sections : []).slice(0, 4).map(s => s && ({
-    lens: lensOf(s.lens), title: clip(s.title, 100), paragraphs: arr(s.paragraphs, 5, 1100)
-  })).filter(s => s && s.paragraphs.length);
-  if (!sections.length) return null;
+  const steps = (Array.isArray(j.steps) ? j.steps : []).slice(0, 4).map(st => {
+    if (!st) return null;
+    const keywords = cleanKeywords(st.keywords, 8);
+    return {
+      name: clip(st.name, 80),
+      summary: (Array.isArray(st.summary) ? st.summary : []).slice(0, 4).map(p => richClip(p, 1100, keywords)).filter(Boolean),
+      science: (Array.isArray(st.science) ? st.science : []).slice(0, 4).map(x => x && ({ lens: lensOf(x.lens), text: richClip(x.text, 800, keywords) })).filter(x => x && x.text),
+      elsewhere: arr(st.elsewhere, 4, 300),
+      keywords
+    };
+  }).filter(st => st && st.summary.length);
+  if (!steps.length) return null;
   return {
-    overview: clip(j.overview, 900), sections,
-    worked: (Array.isArray(j.worked) ? j.worked : []).slice(0, 3).map(w => w && ({ problem: clip(w.problem, 300), steps: arr(w.steps, 6, 260), answer: clip(w.answer, 160) })).filter(w => w && w.problem),
-    keyfacts: arr(j.keyfacts, 8, 260),
-    terms: (Array.isArray(j.terms) ? j.terms : []).slice(0, 10).map(t => t && ({ term: clip(t.term, 50), def: clip(t.def, 260) })).filter(t => t && t.term),
+    overview: cleanMath(clip(j.overview, 900)), steps,
+    worked: (Array.isArray(j.worked) ? j.worked : []).slice(0, 3).map(w => w && ({ problem: clip(w.problem, 300), steps: arr(w.steps, 6, 260).map(cleanMath), answer: cleanMath(clip(w.answer, 160)) })).filter(w => w && w.problem),
+    keyfacts: arr(j.keyfacts, 8, 260).map(cleanMath),
     think: arr(j.think, 4, 240),
     sources: verifySources(j.sources, retrieved)
   };
@@ -335,7 +394,7 @@ function cleanReport(j, retrieved) {
 
 function cleanAsk(j, retrieved) {
   const clarify = clip(j.clarify, 300);
-  const answer = arr(j.answer, 4, 1100);
+  const answer = arr(j.answer, 4, 1100).map(cleanMath).map(a => a.replace(/\[\[|\]\]/g, ""));
   if (!clarify && !answer.length) return null;
   return { clarify: answer.length ? "" : clarify, lens: lensOf(j.lens), answer, sources: verifySources(j.sources, retrieved) };
 }
@@ -358,7 +417,7 @@ module.exports = async (req, res) => {
 
   try {
     const searches = { ideas: 0, explain: 3, report: 5, ask: 2 }[mode];
-    const tokens = { ideas: 2500, explain: 6000, report: 9000, ask: 2500 }[mode];
+    const tokens = { ideas: 2500, explain: 8000, report: 12000, ask: 2500 }[mode];
     let { text, retrieved } = await callClaude(modePrompt(mode, b), searches, tokens, searchQueries(mode, b));
     let j = extractJson(text) || {};
     if (mode === "ideas") return res.status(200).json({ activities: cleanIdeas(j, b.exclude) });
