@@ -571,6 +571,10 @@ body.vbar #lwTries{bottom:120px!important}
 @media (min-width:900px){body.vbar #lwTries{bottom:70px!important}}
 /* v2: means bar, key words, light-up, step card, report steps */
 .box p b{color:var(--c)}
+.box .dgm{margin:10px 0 0;background:#fff;border-radius:12px;padding:8px 8px 6px}
+.box .dgm svg{display:block;width:100%;height:auto;max-height:230px}
+.box .dgm figcaption{font-size:12.5px;color:var(--muted);text-align:center;margin-top:2px}
+.box .dgm figcaption b{color:var(--c)}
 .box .means{margin-top:10px;background:#fff7dc;border-left:5px solid var(--gold);border-radius:10px;padding:8px 11px;font-size:14.5px;color:var(--ink)}
 .box .means b{color:#9a6a00}
 .boxes .box{transition:opacity .35s,transform .35s,box-shadow .35s,border-color .35s}
@@ -1012,7 +1016,7 @@ async function openActivity(title, fromOwn) {
     const j = await api({ mode: "outline", activity: title }, state.ctl.signal);
     clearInterval(loadTimer);
     if (!j.ok) return showNotFit(j, title);
-    j.steps.forEach(s => { s.boxes = null; s.keywords = []; s.status = "wait"; });
+    j.steps.forEach(s => { s.boxes = null; s.keywords = []; s.diagram = null; s.status = "wait"; });
     j.sources = []; j.covered = j.planned || [];
     state.act = j; state.act.asked = title; state.report = null; state.pendingPlay = null;
     renderLesson();
@@ -1043,7 +1047,7 @@ async function loadStep(a, i) {
   try {
     const j = await api({ mode: "step", activity: a.title, steps: stepBrief(a), index: i, refs: a.refs });
     if (state.act !== a) return;
-    s.boxes = j.boxes; s.keywords = j.keywords || []; s.status = "ready";
+    s.boxes = j.boxes; s.keywords = j.keywords || []; s.diagram = j.diagram || null; s.status = "ready";
     (j.sources || []).forEach(x => { if (!a.sources.some(y => y.url === x.url)) a.sources.push(x); });
     const ready = a.steps.filter(t => t.status === "ready");
     a.covered = ORDER.filter(l => ready.some(t => t.boxes[l].has) || (ready.length < a.steps.length && (a.planned || []).includes(l)));
@@ -1151,6 +1155,7 @@ function renderStepBody(i) {
     const card = el("div", { class: "box" + (b.has ? "" : " empty"), id: "box-" + l, style: "--c:" + L.c + ";--soft:" + L.soft },
       el("h4", {}, el("span", { class: "ic", text: L.icon }), el("span", {}, el("small", { text: L.name }), L.expert)),
       b.has ? rich("p", b.text) : el("p", { text: "Not much " + L.name.toLowerCase() + " in this step, and that's okay." }),
+      b.has && s.diagram && s.diagram.lens === l ? diagramEl(s.diagram) : null,
       b.has && b.means ? el("div", { class: "means" }, el("b", { text: "What This Actually Means: " }), b.means) : null,
       b.has && b.school ? el("div", { class: "school" }, "📚 ", el("b", { text: "In school: " }), b.school) : null);
     bx.append(card);
@@ -1159,6 +1164,82 @@ function renderStepBody(i) {
     el("dl", {}, s.keywords.map(k => el("div", {}, el("dt", { text: k.term + ": " }), el("dd", { text: k.def }))))));
 }
 
+
+/* ---------- mini diagrams: one small picture per step, drawn from simple templates ---------- */
+const SVGNS = "http://www.w3.org/2000/svg";
+function wrapWords(t, max) {
+  const words = String(t || "").split(/\s+/).filter(Boolean), lines = [];
+  let cur = "";
+  words.forEach(w => { if (cur && (cur + " " + w).length > max) { lines.push(cur); cur = w; } else cur = cur ? cur + " " + w : w; });
+  if (cur) lines.push(cur);
+  return lines.slice(0, 3);
+}
+function svgText(x, y, t, o) {
+  o = o || {};
+  const lines = wrapWords(t, o.max || 16), lh = o.lh || 14;
+  const y0 = o.up ? y - (lines.length - 1) * lh : o.mid ? y - (lines.length - 1) * lh / 2 : y;
+  return '<text x="' + x + '" y="' + y0 + '" text-anchor="' + (o.anchor || "middle") + '" font-size="' + (o.size || 12.5) + '" font-weight="' + (o.bold ? 700 : 500) + '" fill="' + (o.fill || "#1d2433") + '">' +
+    lines.map((l, i) => '<tspan x="' + x + '" dy="' + (i ? lh : 0) + '">' + esc(l) + '</tspan>').join("") + "</text>";
+}
+const arrowDef = '<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>';
+const DRAW = {
+  arc(d) {
+    const L = d.labels, g = '<line x1="14" y1="146" x2="306" y2="146" stroke="#b8c0cc" stroke-width="2"/>';
+    let p;
+    if (d.drag) p = '<path d="M30,146 Q160,-86 290,146" fill="none" stroke="#9aa3b2" stroke-width="2" stroke-dasharray="5 5"/>' +
+      '<path d="M30,146 C85,-6 185,8 242,146" fill="none" stroke="currentColor" stroke-width="3.5" marker-end="url(#ah)"/>' +
+      svgText(238, 42, "without air", { size: 10.5, fill: "#7a8392", anchor: "start" }) + svgText(160, 22, L[1], { max: 22, up: true }) +
+      '<circle cx="134" cy="38" r="4" fill="currentColor"/>' + svgText(300, 162, L[2], { max: 20, anchor: "end" });
+    else p = '<path d="M30,146 Q160,-86 290,146" fill="none" stroke="currentColor" stroke-width="3.5" marker-end="url(#ah)"/>' +
+      '<circle cx="160" cy="30" r="4" fill="currentColor"/>' + svgText(160, 20, L[1], { max: 22, up: true }) + svgText(290, 162, L[2], { max: 18, anchor: "end" });
+    return g + p + '<circle cx="30" cy="146" r="6" fill="currentColor"/>' + svgText(22, 162, L[0], { max: 16, anchor: "start" });
+  },
+  sightline(d) {
+    const L = d.labels, ex = 52, ey = 92, balls = [[250, 118], [250, 84], [250, 50]];
+    const fig = '<circle cx="52" cy="84" r="11" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="57" cy="83" r="2" fill="currentColor"/>' +
+      '<path d="M52,95 L52,126 M52,104 L38,116 M52,104 L66,116 M52,126 L40,146 M52,126 L64,146" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"/>';
+    const lines = balls.map(([x, y], i) => '<line x1="' + (ex + 6) + '" y1="' + (ey - 9) + '" x2="' + (x - 7) + '" y2="' + y + '" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 4" opacity="' + (0.35 + i * 0.3) + '"/>' +
+      '<circle cx="' + x + '" cy="' + y + '" r="6" fill="currentColor" opacity="' + (0.35 + i * 0.3) + '"/>').join("");
+    return '<line x1="14" y1="146" x2="306" y2="146" stroke="#b8c0cc" stroke-width="2"/>' + fig + lines +
+      svgText(52, 162, L[0], { max: 18 }) + svgText(272, 40, L[1], { max: 12, anchor: "start", up: true }) + (L[2] ? svgText(190, 162, L[2], { max: 26 }) : "");
+  },
+  forces(d) {
+    const cx = 160, cy = 84, P = { up: [cx, 58, cx, 18], down: [cx, 110, cx, 150], left: [118, cy, 52, cy], right: [202, cy, 268, cy] };
+    const T = { up: [cx + 10, 24, "start"], down: [cx + 10, 150, "start"], left: [82, cy - 18, "middle"], right: [238, cy - 18, "middle"] };
+    return '<rect x="118" y="58" width="84" height="52" rx="10" fill="#fff" stroke="currentColor" stroke-width="3"/>' + svgText(cx, 88, d.labels[0] || "", { max: 12, mid: true, bold: true }) +
+      d.arrows.map(a => { const q = P[a.dir], t = T[a.dir]; return '<line x1="' + q[0] + '" y1="' + q[1] + '" x2="' + q[2] + '" y2="' + q[3] + '" stroke="currentColor" stroke-width="3.5" marker-end="url(#ah)"/>' + svgText(t[0], t[1], a.label, { max: a.dir === "left" || a.dir === "right" ? 12 : 18, anchor: t[2], up: a.dir !== "down" }); }).join("");
+  },
+  flow(d) {
+    const n = d.labels.length, gap = 18, w = (300 - (n - 1) * gap) / n;
+    return d.labels.map((t, i) => { const x = 10 + i * (w + gap);
+      return '<rect x="' + x + '" y="52" width="' + w + '" height="64" rx="10" fill="#fff" stroke="currentColor" stroke-width="2.5"/>' +
+        svgText(x + w / 2, 84, t, { max: Math.max(7, Math.floor(w / 7.2)), mid: true, size: 12 }) +
+        (i < n - 1 ? '<line x1="' + (x + w + 2) + '" y1="84" x2="' + (x + w + gap - 2) + '" y2="84" stroke="currentColor" stroke-width="2.5" marker-end="url(#ah)"/>' : ""); }).join("");
+  },
+  compare(d) {
+    const n = d.bars.length, max = Math.max(...d.bars.map(b => b.value)), rowH = 140 / n;
+    return d.bars.map((b, i) => { const y = 12 + i * rowH + rowH / 2, w = Math.max(6, (b.value / max) * 150);
+      return svgText(92, y + 4, b.label, { max: 13, anchor: "end", mid: true, size: 12 }) +
+        '<rect x="100" y="' + (y - 11) + '" width="' + w + '" height="22" rx="6" fill="currentColor" opacity="' + (0.55 + 0.45 * b.value / max) + '"/>' +
+        svgText(106 + w, y + 4, b.show || String(b.value), { anchor: "start", bold: true, size: 12 }); }).join("");
+  },
+  zoom(d) {
+    const L = d.labels, dots = [[232, 62], [256, 74], [222, 90], [248, 100], [272, 96], [238, 118], [264, 52], [212, 68], [282, 76], [226, 108]];
+    return '<circle cx="74" cy="80" r="44" fill="#fff" stroke="currentColor" stroke-width="3"/>' + svgText(74, 94, L[0], { max: 11, mid: true, bold: true }) +
+      '<circle cx="100" cy="54" r="9" fill="none" stroke="currentColor" stroke-width="2"/>' +
+      '<line x1="107" y1="48" x2="196" y2="40" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 4"/><line x1="107" y1="60" x2="196" y2="122" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 4"/>' +
+      '<circle cx="246" cy="84" r="52" fill="#fff" stroke="currentColor" stroke-width="3"/>' +
+      dots.map(([x, y]) => '<circle cx="' + x + '" cy="' + y + '" r="6" fill="currentColor" opacity=".75"/>').join("") +
+      svgText(246, 154, L[1], { max: 20, size: 12 }) + (L[2] ? svgText(74, 146, L[2], { max: 18, size: 11, fill: "#5b6578" }) : "");
+  }
+};
+function diagramEl(d) {
+  if (!d || !DRAW[d.type]) return null;
+  let inner = "";
+  try { inner = DRAW[d.type](d); } catch (e) { return null; }
+  const svg = '<svg viewBox="0 0 320 184" xmlns="' + SVGNS + '" role="img" aria-label="' + esc(d.title || "diagram") + '" style="color:var(--c)">' + arrowDef + inner + "</svg>";
+  return el("figure", { class: "dgm" }, el("div", { html: svg }), el("figcaption", {}, el("b", { text: d.title || "Picture it" }), el("span", { text: " · simple diagram, not to scale" })));
+}
 const hostItem = () => ({ voice: "host", text: $("#hostText").textContent, who: "Mr. Paul", el: $("#host") });
 function expertItems(i) {
   const a = state.act, s = a.steps[i], q = [];
@@ -1218,7 +1299,7 @@ function renderEnd(last) {
   inp.addEventListener("keydown", e => { if (e.key === "Enter") ask(); });
   box.append(el("div", { class: "ask" },
     el("h3", { text: "Ask the experts about this activity" }),
-    el("p", { class: "ex", text: "For example: Why does the cake rise in the middle? How much air goes in a bike tire?" }),
+    el("p", { class: "ex", text: a.asks && a.asks.length ? "For example: " + a.asks.join(" ") : "Ask about anything you saw in these steps." }),
     el("div", { class: "row" }, inp, go), out));
 
   if (a.sources && a.sources.length) box.append(el("div", { class: "sources" }, el("b", { text: "Sources checked for this activity" }), srcList(a.sources, true)));
