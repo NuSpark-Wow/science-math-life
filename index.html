@@ -571,6 +571,14 @@ body.vbar #lwTries{bottom:120px!important}
 @media (min-width:900px){body.vbar #lwTries{bottom:70px!important}}
 /* v2: means bar, key words, light-up, step card, report steps */
 .box p b{color:var(--c)}
+.box .ai-mini{padding:10px 0 0}
+.box .ai-mini .ai-btn{min-height:36px;padding:6px 12px;font-size:13.5px;border-color:var(--c);color:var(--c);background:#fff}
+.box .ai-wait{color:var(--muted)}
+.keys .tbtn{border:0;background:none;color:#1f6fd1;font:inherit;font-size:13.5px;font-weight:700;padding:0 2px;cursor:pointer;white-space:nowrap}
+.keys .tbtn:disabled{opacity:.6}
+.keys .tmore{margin:6px 0 4px;background:#f6f8fb;border-left:4px solid var(--gold);border-radius:8px;padding:8px 11px}
+.keys .tmore p{margin:0 0 6px;font-size:14px}.keys .tmore p:last-child{margin:0}
+.keys .tmore.hide{display:none}
 .box .dgm{margin:10px 0 0;background:#fff;border-radius:12px;padding:8px 8px 6px}
 .box .dgm svg{display:block;width:100%;height:auto;max-height:230px}
 .box .dgm figcaption{font-size:12.5px;color:var(--muted);text-align:center;margin-top:2px}
@@ -833,10 +841,10 @@ function putPhoto(box, p, alt) {
 
 /* ---------- "See a Realistic AI Image" (Gemini, made only when tapped, kept for this visit only) ---------- */
 const aiMem = {};
-function aiArea(desc){
+function aiArea(desc, label){
   const key = desc.slice(0, 300);
-  const box = el("div", { class: "ai-area" });
-  const btn = el("button", { class: "ai-btn", type: "button", text: "✨ See a Realistic AI Image" });
+  const box = el("div", { class: "ai-area" + (label ? " ai-mini" : "") });
+  const btn = el("button", { class: "ai-btn", type: "button", text: label || "✨ See a Realistic AI Image" });
   const wait = el("div", { class: "ai-wait hide" }, el("span", { class: "hg hg-sm", "aria-hidden": "true" }), el("span", { text: "Making a realistic picture (about 30 seconds)…" }));
   const note = el("div", { class: "ai-note hide" });
   const pic = el("div", { class: "ai-pic hide" });
@@ -867,7 +875,7 @@ function aiArea(desc){
   btn.onclick = async () => {
     btn.classList.add("hide"); note.classList.add("hide"); wait.classList.remove("hide");
     try { const d = await callAi({ prompt: desc }); aiMem[key] = d; show(d); }
-    catch(e){ note.textContent = e.message; note.classList.remove("hide"); btn.textContent = "✨ Try the Realistic AI Image again"; btn.classList.remove("hide"); }
+    catch(e){ note.textContent = e.message; note.classList.remove("hide"); btn.textContent = label ? "🖼️ Try the picture again" : "✨ Try the Realistic AI Image again"; btn.classList.remove("hide"); }
     wait.classList.add("hide");
   };
   return box;
@@ -1016,7 +1024,7 @@ async function openActivity(title, fromOwn) {
     const j = await api({ mode: "outline", activity: title }, state.ctl.signal);
     clearInterval(loadTimer);
     if (!j.ok) return showNotFit(j, title);
-    j.steps.forEach(s => { s.boxes = null; s.keywords = []; s.diagram = null; s.status = "wait"; });
+    j.steps.forEach(s => { s.boxes = null; s.keywords = []; s.diagrams = {}; s.status = "wait"; });
     j.sources = []; j.covered = j.planned || [];
     state.act = j; state.act.asked = title; state.report = null; state.pendingPlay = null;
     renderLesson();
@@ -1047,7 +1055,7 @@ async function loadStep(a, i) {
   try {
     const j = await api({ mode: "step", activity: a.title, steps: stepBrief(a), index: i, refs: a.refs });
     if (state.act !== a) return;
-    s.boxes = j.boxes; s.keywords = j.keywords || []; s.diagram = j.diagram || null; s.status = "ready";
+    s.boxes = j.boxes; s.keywords = j.keywords || []; s.diagrams = j.diagrams || {}; if (j.diagram && !s.diagrams[j.diagram.lens]) s.diagrams[j.diagram.lens] = j.diagram; s.status = "ready";
     (j.sources || []).forEach(x => { if (!a.sources.some(y => y.url === x.url)) a.sources.push(x); });
     const ready = a.steps.filter(t => t.status === "ready");
     a.covered = ORDER.filter(l => ready.some(t => t.boxes[l].has) || (ready.length < a.steps.length && (a.planned || []).includes(l)));
@@ -1155,16 +1163,37 @@ function renderStepBody(i) {
     const card = el("div", { class: "box" + (b.has ? "" : " empty"), id: "box-" + l, style: "--c:" + L.c + ";--soft:" + L.soft },
       el("h4", {}, el("span", { class: "ic", text: L.icon }), el("span", {}, el("small", { text: L.name }), L.expert)),
       b.has ? rich("p", b.text) : el("p", { text: "Not much " + L.name.toLowerCase() + " in this step, and that's okay." }),
-      b.has && s.diagram && s.diagram.lens === l ? diagramEl(s.diagram) : null,
+      b.has && s.diagrams && s.diagrams[l] ? diagramEl(s.diagrams[l]) : null,
       b.has && b.means ? el("div", { class: "means" }, el("b", { text: "What This Actually Means: " }), b.means) : null,
-      b.has && b.school ? el("div", { class: "school" }, "📚 ", el("b", { text: "In school: " }), b.school) : null);
+      b.has && b.school ? el("div", { class: "school" }, "📚 ", el("b", { text: "In school: " }), b.school) : null,
+      b.has ? aiArea("A realistic, true-to-life picture that shows this idea from " + (a.title || "an everyday activity") + " (step: \"" + s.name + "\"): " +
+        plain(b.text).replace(/\s+/g, " ").slice(0, 320) + " Show the real objects, body parts or setting it describes, clear and bright, no words or labels in the picture, no faces.", "🖼️ See a picture of this") : null);
     bx.append(card);
   });
   if (s.keywords && s.keywords.length) keys.append(el("div", { class: "keys" }, el("h4", { text: "🔑 Key Words in This Step" }),
-    el("dl", {}, s.keywords.map(k => el("div", {}, el("dt", { text: k.term + ": " }), el("dd", { text: k.def }))))));
+    el("dl", {}, s.keywords.map(k => termRow(a, s, k)))));
 }
 
 
+/* ---------- "Learn more" under each key word: two short paragraphs, fetched on tap ---------- */
+const termMem = {};
+function termRow(a, s, k) {
+  const id = (a.title + "|" + k.term).toLowerCase();
+  const more = el("div", { class: "tmore hide" });
+  const btn = el("button", { class: "tbtn", type: "button", text: "Learn more ▾" });
+  const fill = j => { more.innerHTML = ""; j.paragraphs.forEach(p => more.append(el("p", { text: p }))); };
+  btn.onclick = async () => {
+    if (!more.classList.contains("hide")) { more.classList.add("hide"); btn.textContent = "Learn more ▾"; return; }
+    more.classList.remove("hide"); btn.textContent = "Show less ▴";
+    if (termMem[id]) return fill(termMem[id]);
+    more.innerHTML = ""; more.append(el("p", { class: "twait" }, el("span", { class: "mini" }), "Looking into " + k.term + "..."));
+    btn.disabled = true;
+    try { const j = await api({ mode: "term", activity: a.title, step: s.name, term: k.term, def: k.def }); termMem[id] = j; fill(j); }
+    catch (e) { more.innerHTML = ""; more.append(el("p", { class: "err", text: e.message === "gate" ? "Members can learn more about every key word." : e.message })); btn.textContent = "Try again ▾"; more.classList.add("keep"); }
+    btn.disabled = false;
+  };
+  return el("div", { class: "trow" }, el("dt", { text: k.term + ": " }), el("dd", { text: k.def + " " }), btn, more);
+}
 /* ---------- mini diagrams: one small picture per step, drawn from simple templates ---------- */
 const SVGNS = "http://www.w3.org/2000/svg";
 function wrapWords(t, max) {
@@ -1217,8 +1246,10 @@ const DRAW = {
         (i < n - 1 ? '<line x1="' + (x + w + 2) + '" y1="84" x2="' + (x + w + gap - 2) + '" y2="84" stroke="currentColor" stroke-width="2.5" marker-end="url(#ah)"/>' : ""); }).join("");
   },
   compare(d) {
-    const n = d.bars.length, max = Math.max(...d.bars.map(b => b.value)), rowH = 140 / n;
-    return d.bars.map((b, i) => { const y = 12 + i * rowH + rowH / 2, w = Math.max(6, (b.value / max) * 150);
+    const n = d.bars.length, max = Math.max(...d.bars.map(b => b.value)), rowH = 40;
+    const longest = Math.max(...d.bars.map(b => String(b.show || b.value).length)), room = Math.max(60, 300 - 100 - 8 - longest * 7.2);
+    d._h = 16 + n * rowH;
+    return d.bars.map((b, i) => { const y = 8 + i * rowH + rowH / 2, w = Math.max(6, (b.value / max) * room);
       return svgText(92, y + 4, b.label, { max: 13, anchor: "end", mid: true, size: 12 }) +
         '<rect x="100" y="' + (y - 11) + '" width="' + w + '" height="22" rx="6" fill="currentColor" opacity="' + (0.55 + 0.45 * b.value / max) + '"/>' +
         svgText(106 + w, y + 4, b.show || String(b.value), { anchor: "start", bold: true, size: 12 }); }).join("");
@@ -1237,7 +1268,7 @@ function diagramEl(d) {
   if (!d || !DRAW[d.type]) return null;
   let inner = "";
   try { inner = DRAW[d.type](d); } catch (e) { return null; }
-  const svg = '<svg viewBox="0 0 320 184" xmlns="' + SVGNS + '" role="img" aria-label="' + esc(d.title || "diagram") + '" style="color:var(--c)">' + arrowDef + inner + "</svg>";
+  const svg = '<svg viewBox="0 0 320 ' + (d._h || 184) + '" xmlns="' + SVGNS + '" role="img" aria-label="' + esc(d.title || "diagram") + '" style="color:var(--c)">' + arrowDef + inner + "</svg>";
   return el("figure", { class: "dgm" }, el("div", { html: svg }), el("figcaption", {}, el("b", { text: d.title || "Picture it" }), el("span", { text: " · simple diagram, not to scale" })));
 }
 const hostItem = () => ({ voice: "host", text: $("#hostText").textContent, who: "Mr. Paul", el: $("#host") });
