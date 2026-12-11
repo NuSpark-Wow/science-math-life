@@ -602,6 +602,25 @@ body.vbar #lwTries{bottom:120px!important}
 .keys dt{display:inline;font-weight:800;color:var(--navy)}
 .keys dd{display:inline;margin:0}
 @media (max-width:600px){.keys dl{grid-template-columns:1fr}}
+.rstage{margin:12px 0 4px}
+.rtabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.rtab{border:2px solid var(--c);background:#fff;color:var(--c);border-radius:999px;padding:6px 14px;font:inherit;font-weight:800;font-size:14px;cursor:pointer}
+.rtab.on{background:var(--c);color:#fff}
+.rlisten{margin-left:auto;border:2px solid var(--navy);background:var(--navy);color:#fff;border-radius:999px;padding:6px 14px;font:inherit;font-weight:800;font-size:14px;cursor:pointer}
+.bigdgm{margin:0;background:#fff;border:2px solid var(--line);border-top:6px solid var(--c);border-radius:16px;padding:10px}
+.bigdgm .art svg{display:block;width:100%;height:auto}
+.bigdgm figcaption{text-align:center;font-size:13.5px;color:var(--muted);margin-top:4px}
+.bigdgm figcaption b{color:var(--c)}
+.bigdgm .dwait{min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--muted);font-weight:700;text-align:center}
+.rpanel{margin-top:10px;background:var(--soft);border-left:6px solid var(--c);border-radius:14px;padding:12px 16px}
+.rpanel h4{margin:0 0 6px;display:flex;align-items:center;gap:8px;color:var(--c);font-size:15px}
+.rpanel h4 .ic{width:30px;height:30px;border-radius:50%;background:var(--c);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px}
+.rpanel h4 small{display:block;color:var(--muted);font-weight:600;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.rpanel p{margin:0}.rpanel p b{color:var(--c)}
+.rparts,.rlook{margin-top:10px;background:#fff;border-radius:10px;padding:8px 12px;font-size:14.5px}
+.rparts dl{margin:4px 0 0}.rparts dt{display:inline;font-weight:800;color:var(--c)}.rparts dd{display:inline;margin:0}
+.rlook ul{margin:4px 0 0;padding-left:20px}
+@media (max-width:600px){.rlisten{margin-left:0}}
 .rstep{border:2px solid var(--line);border-radius:16px;padding:16px 18px;margin-top:18px}
 .rstep h3{margin-top:0}
 .rstep .lensrow{border-left:5px solid var(--c);background:var(--soft);border-radius:10px;padding:8px 12px;margin:8px 0}
@@ -1346,7 +1365,8 @@ function srcList(list, bare) {
 async function goDeeper() {
   const a = state.act, rb = $("#reportBox");
   if (state.report) { scrollToEl(rb); return; }
-  const R = state.report = { overview: "", worked: [], keyfacts: [], think: [], sources: [], steps: a.steps.map(() => null), st: a.steps.map(() => "wait"), ex: "wait" };
+  const R = state.report = { overview: "", worked: [], keyfacts: [], think: [], sources: [], steps: a.steps.map(() => null), st: a.steps.map(() => "wait"), ex: "wait",
+    dg: a.steps.map(() => ({})), tab: a.steps.map(() => null) };
   renderReport(R); scrollToEl(rb);
   const base = { activity: a.title, steps: stepBrief(a), refs: a.refs };
   const addSrc = list => (list || []).forEach(x => { if (!R.sources.some(y => y.url === x.url)) R.sources.push(x); });
@@ -1358,12 +1378,65 @@ async function goDeeper() {
   };
   const part = i => async () => {
     R.st[i] = "loading"; if (state.report === R) renderReport(R);
-    try { const j = await api(Object.assign({ mode: "rstep", index: i, summary: stepSummary(i) }, base)); R.steps[i] = j; addSrc(j.sources); R.st[i] = "ready"; }
+    const seen = (a.steps[i].keywords || []).map(k => k.term).join(", ");
+    try { const j = await api(Object.assign({ mode: "rstep", index: i, summary: stepSummary(i), seen }, base)); R.steps[i] = j; addSrc(j.sources); R.st[i] = "ready"; }
     catch (e) { R.st[i] = "fail"; }
     if (state.report === R) renderReport(R);
+    if (R.st[i] === "ready" && R.steps[i].science.length) setTab(R, i, R.steps[i].science[0].lens);
   };
   R.retry = i => (i === "ex" ? extras() : part(i)());
   runPool([extras].concat(a.steps.map((s, i) => part(i))), 2);
+}
+/* ---------- Go Deeper: a big teaching diagram per expert that switches as each one speaks ---------- */
+let dgBusy = 0; const dgWait = [];
+function dgRun(job) { return new Promise(res => { dgWait.push(async () => { dgBusy++; try { await job(); } finally { dgBusy--; res(); if (dgWait.length) dgWait.shift()(); } }); if (dgBusy < 3) dgWait.shift()(); }); }
+function ensureDg(R, i, lens) {
+  const st = R.steps[i]; if (!st) return;
+  const x = st.science.find(y => y.lens === lens); if (!x) return;
+  const cur = R.dg[i][lens]; if (cur && cur.st !== "fail") return;
+  R.dg[i][lens] = { st: "loading" }; drawStage(R, i);
+  dgRun(async () => {
+    try { const d = await api({ mode: "rdiagram", activity: state.act.title, step: st.name, lens, text: plain(x.text) }); R.dg[i][lens] = { st: "ready", d }; }
+    catch (e) { R.dg[i][lens] = { st: "fail", msg: e.message === "gate" ? "Members see every drawing." : "That drawing didn't come through." }; }
+    if (state.report === R) drawStage(R, i);
+  });
+}
+function setTab(R, i, lens) {
+  const st = R.steps[i]; if (!st) return;
+  R.tab[i] = lens;
+  const order = st.science.map(y => y.lens), k = order.indexOf(lens);
+  ensureDg(R, i, lens);
+  if (k >= 0 && order[k + 1]) ensureDg(R, i, order[k + 1]);   // get the next expert's drawing ready while this one talks
+  drawStage(R, i);
+}
+function drawStage(R, i) {
+  const box = document.getElementById("rs-" + i);
+  if (!box || state.report !== R) return;
+  box.innerHTML = ""; box.append(...stageKids(R, i));
+}
+function stageKids(R, i) {
+  const st = R.steps[i], lens = R.tab[i] || st.science[0].lens;
+  const x = st.science.find(y => y.lens === lens) || st.science[0], L = LENS[x.lens] || LENS.physics;
+  const tabs = el("div", { class: "rtabs" }, st.science.map(y => { const T = LENS[y.lens]; if (!T) return null;
+    return el("button", { type: "button", class: "rtab" + (y.lens === x.lens ? " on" : ""), style: "--c:" + T.c, onclick: () => setTab(R, i, y.lens) }, T.icon + " " + T.name); }),
+    el("button", { type: "button", class: "rlisten", onclick: () => listenStep(R, i) }, "▶ Listen to this step"));
+  const g = R.dg[i][x.lens], fig = el("figure", { class: "bigdgm", style: "--c:" + L.c });
+  if (g && g.st === "ready") fig.append(el("div", { class: "art", html: g.d.svg }), el("figcaption", {}, el("b", { text: g.d.title || L.name }), " · drawn by AI for learning, simplified"));
+  else if (g && g.st === "fail") fig.append(el("div", { class: "dwait" }, el("p", { text: g.msg }), el("button", { class: "retry", type: "button", text: "↻ Try again", onclick: () => ensureDg(R, i, x.lens) })));
+  else fig.append(el("div", { class: "dwait" }, el("span", { class: "mini" }), L.expert + " is drawing this picture..."));
+  const panel = el("div", { class: "rpanel", style: "--c:" + L.c + ";--soft:" + L.soft },
+    el("h4", {}, el("span", { class: "ic", text: L.icon }), el("span", {}, el("small", { text: L.name }), L.expert)), rich("p", x.text));
+  if (g && g.st === "ready") {
+    if (g.d.parts.length) panel.append(el("div", { class: "rparts" }, el("b", { text: "In this picture" }), el("dl", {}, g.d.parts.map(p => el("div", {}, el("dt", { text: p.name + ": " }), el("dd", { text: p.what }))))));
+    if (g.d.look.length) panel.append(el("div", { class: "rlook" }, el("b", { text: "👀 Look for" }), el("ul", {}, g.d.look.map(t => el("li", { text: t })))));
+  }
+  return [tabs, fig, panel];
+}
+function listenStep(R, i) {
+  const st = R.steps[i]; if (!st) return;
+  if (muted) { const m = $("#cMute"); if (m) m.click(); }
+  st.science.forEach(y => ensureDg(R, i, y.lens));
+  playQueue(st.science.filter(y => LENS[y.lens]).map(y => ({ voice: y.lens, text: plain(y.text), who: LENS[y.lens].expert, el: null, onStart: () => setTab(R, i, y.lens) })));
 }
 function reportText(j) {
   const a = state.act, lines = ["The Science and Math of " + a.title + " (Learn...Wow!)", "", plain(j.overview), ""];
@@ -1398,12 +1471,7 @@ function renderReport(j) {
     }
     const box = el("div", { class: "rstep" }, el("h3", { text: "Step " + (i + 1) + ": " + st.name }));
     st.summary.forEach(p => box.append(rich("p", p)));
-    st.science.forEach(x => {
-      const L = LENS[x.lens];
-      const row = el("div", { class: "lensrow", style: L ? "--c:" + L.c + ";--soft:" + L.soft : "--c:var(--navy);--soft:#f3f6f9" }, el("b", { class: "l", text: (L ? L.icon + " " + L.name : "More") + ": " }));
-      row.append(rich("span", x.text));
-      box.append(row);
-    });
+    if (st.science.length) box.append(el("div", { class: "rstage", id: "rs-" + i }, stageKids(j, i)));
     if (st.elsewhere.length) box.append(el("div", { class: "else" }, el("b", { text: "🌎 Where else you see this" }), el("ul", {}, st.elsewhere.map(e => el("li", { text: e })))));
     if (st.keywords.length) box.append(el("div", { class: "keys" }, el("h4", { text: "🔑 Key Words in This Step" }),
       el("dl", {}, st.keywords.map(k => el("div", {}, el("dt", { text: k.term + ": " }), el("dd", { text: k.def }))))));
@@ -1511,6 +1579,7 @@ async function next(t) {
   if (qi >= queue.length) { queue = []; highlight(null); updateBtns(); return; }
   const item = queue[qi];
   highlight(item);
+  if (item.onStart) { try { item.onStart(); } catch (e) {} }
   if (!EMBED && item.el && item.el.classList.contains("box")) { const r = item.el.getBoundingClientRect(); if (r.top < 0 || r.bottom > innerHeight - 90) item.el.scrollIntoView({ behavior: "smooth", block: "center" }); }
   const clip = await getClip(item);
   if (queue[qi + 1]) getClip(queue[qi + 1]);   // get the next voice ready while this one talks
