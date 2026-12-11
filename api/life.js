@@ -549,7 +549,7 @@ const DIAGRAM_RULES = `DIAGRAM: add ONE small, simple diagram for this step, pla
 - "flow": a change in stages (raw to cooked, liquid to solid, energy moving). labels = 2-4 stages in order.
 - "compare": 2-4 everyday amounts side by side. bars = label, a plain number for the bar length and the text to print. Same kind of unit for every bar.
 - "zoom": what is happening too small to see. labels = [the everyday thing, what is inside it up close, one short note].
-Use "none" only if no template honestly fits. Labels are plain words, no formulas, no science units. Only show what the box text says.`;
+Almost every step fits one; use "none" only as a last resort. The "diagram" key is required in your reply. Labels are plain words, no formulas, no science units. Only show what the box text says.`;
 function stepList(b) {
   return (Array.isArray(b.steps) ? b.steps : []).slice(0, 4).map((s, i) => (i + 1) + ". " + clip(s && s.name || s, 70) + (s && s.focus ? " (covers: " + clip(s.focus, 140) + ")" : "")).join("\n");
 }
@@ -578,29 +578,45 @@ Reply shape:
     boxes[l] = { has, text: has ? text : "", means: has ? cleanMath(clip(String(bx.means || "").replace(/^\s*what this actually means\s*:?\s*/i, ""), 200)) : "", school: has && level === "teen" ? clip(bx.school, 200) : "" };
   }
   if (!LENSES.some(l => boxes[l].has)) return null;
-  return { index: i, boxes, keywords, diagram: cleanDiagram(j.diagram, boxes), sources: verifySources(j.sources, r.retrieved) };
+  let rawDg = j.diagram || (j.boxes && j.boxes.diagram) || LENSES.map(l => j.boxes && j.boxes[l] && j.boxes[l].diagram).find(Boolean) || null;
+  if (rawDg && !rawDg.lens) { const l = LENSES.find(l => j.boxes && j.boxes[l] && j.boxes[l].diagram); if (l) rawDg.lens = l; }
+  let diagram = cleanDiagram(rawDg, boxes);
+  if (!diagram && Date.now() < deadline - 25000) {   // the step came back without a usable picture: ask once, quickly, for just the picture
+    const said = LENSES.filter(l => boxes[l].has).map(l => l + ": " + boxes[l].text.replace(/\[\[|\]\]/g, "")).join("\n");
+    const dj = await withRetry(() => askJSON(`Make ONE small diagram for this step of "${clip(b.activity, 80)}", step "${clip(st.name, 70)}". What the experts said:
+${said}
+${DIAGRAM_RULES.replace('Almost every step fits one; use "none" only as a last resort. The "diagram" key is required in your reply. ', "Always pick the closest template; never use none. ")}
+Reply with ONLY: <json>{"diagram": ${DIAGRAM}}</json>`, 800, FAST_MODEL), x => x && cleanDiagram(x.diagram || x, boxes), deadline);
+    if (dj) diagram = cleanDiagram(dj.diagram || dj, boxes);
+  }
+  const out = { index: i, boxes, keywords, diagram, sources: verifySources(j.sources, r.retrieved) };
+  if (!diagram) out.dgNote = String(JSON.stringify(rawDg) || "no diagram in reply").slice(0, 400);   // helps check why a step had no picture
+  return out;
 }
 // one small template diagram per step; the page draws it, so it is always clean and readable
 function cleanDiagram(d, boxes) {
+  if (Array.isArray(d)) d = d[0];
   if (!d || typeof d !== "object") return null;
-  const type = String(d.type || "").toLowerCase();
+  const type = String(d.type || d.template || "").toLowerCase().trim().split(/[^a-z]/)[0];
+  if (typeof d.lens === "string") d.lens = d.lens.toLowerCase().trim();
   if (!["arc", "sightline", "forces", "flow", "compare", "zoom"].includes(type)) return null;
   let lens = LENSES.includes(d.lens) ? d.lens : null;
   if (!lens || !boxes[lens].has) lens = LENSES.find(l => boxes[l].has) || null;
   if (!lens) return null;
-  const lab = t => clip(String(t || "").replace(/[\[\]]/g, ""), 34);
-  const labels = (Array.isArray(d.labels) ? d.labels : []).map(lab).filter(Boolean).slice(0, 4);
+  const txt = t => t && typeof t === "object" ? (t.text || t.label || t.name || "") : t;
+  const lab = t => clip(String(txt(t) || "").replace(/[\[\]]/g, ""), 34);
+  const labels = (Array.isArray(d.labels) ? d.labels : typeof d.labels === "string" ? d.labels.split(/\s*[,;|]\s*/) : []).map(lab).filter(Boolean).slice(0, 4);
   const out = { lens, type, title: clip(d.title, 70), labels };
   if (type === "forces") {
     const seen = new Set();
-    out.arrows = (Array.isArray(d.arrows) ? d.arrows : []).filter(a => a && ["up", "down", "left", "right"].includes(a.dir) && !seen.has(a.dir) && seen.add(a.dir)).map(a => ({ dir: a.dir, label: lab(a.label) })).slice(0, 4);
+    out.arrows = (Array.isArray(d.arrows) ? d.arrows : []).map(a => a && Object.assign({}, a, { dir: String(a.dir || a.direction || "").toLowerCase().trim() })).filter(a => a && ["up", "down", "left", "right"].includes(a.dir) && !seen.has(a.dir) && seen.add(a.dir)).map(a => ({ dir: a.dir, label: lab(a.label) })).slice(0, 4);
     if (out.arrows.length < 2) return null;
   }
   if (type === "compare") {
-    out.bars = (Array.isArray(d.bars) ? d.bars : []).map(b => b && ({ label: lab(b.label), value: Number(b.value), show: clip(b.show, 20) })).filter(b => b && b.label && isFinite(b.value) && b.value > 0).slice(0, 4);
+    out.bars = (Array.isArray(d.bars) ? d.bars : []).map(b => b && ({ label: lab(b.label), value: parseFloat(String(b.value).replace(/[^0-9.]/g, "")), show: clip(b.show, 20) })).filter(b => b && b.label && isFinite(b.value) && b.value > 0).slice(0, 4);
     if (out.bars.length < 2) return null;
   }
-  if (type === "arc") out.drag = d.drag === true;
+  if (type === "arc") out.drag = d.drag === true || d.drag === "true";
   if ((type === "flow" && labels.length < 2) || (["arc", "sightline", "zoom"].includes(type) && labels.length < 2)) return null;
   return out;
 }
