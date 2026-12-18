@@ -1487,16 +1487,13 @@ function renderReport(j) {
 
   const copyBtn = el("button", { class: "btn ghost", type: "button", text: "📋 Copy Report" });
   copyBtn.onclick = () => copy(reportText(j), copyBtn, "✓ Copied");
-  const aiBtn = el("button", { class: "btn", type: "button", text: "🖼️ Copy for ChatGPT or Gemini" });
-  aiBtn.onclick = () => copy(AI_ASK + "\n\n" + reportText(j), aiBtn, "✓ Copied. Now paste it there");
+  const aiBtn = el("button", { class: "btn", type: "button", text: "🤩 Wow! Get More Interesting Facts!", "data-lwx": "1" });
+  aiBtn.onclick = () => lwMore(aiBtn, state.act.title, reportText(j));
+  window.lwTopic = () => state.act.title;
   r.append(el("div", { class: "ai-box" },
-    el("b", { text: "Want detailed pictures and a second opinion?" }),
-    el("p", { style: "margin:4px 0 10px", text: "Copy this report and paste it into ChatGPT or Gemini. The copy button adds a ready-made request, so they'll draw a diagram for each step, double-check the facts and add anything we missed." }),
-    el("div", { class: "row" }, aiBtn, copyBtn),
-    el("div", { style: "margin-top:10px" },
-      el("a", { href: "https://chatgpt.com/", target: "_blank", rel: "noopener", text: "ChatGPT ↗" }),
-      el("a", { href: "https://gemini.google.com/", target: "_blank", rel: "noopener", text: "Gemini ↗" }),
-      el("a", { href: "https://claude.ai/", target: "_blank", rel: "noopener", text: "Claude ↗" }))));
+    el("b", { text: "Still curious?" }),
+    el("p", { style: "margin:4px 0 10px", text: "See interesting things this report didn't cover yet." }),
+    el("div", { class: "row" }, aiBtn, copyBtn)));
   rb.append(r);
 }
 function copy(text, btn, done) {
@@ -1666,5 +1663,8 @@ if (EMBED) $("#host").after($("#controls"));
 renderBanner(); renderLensChips(); renderAreas(); updateBtns();
 })();
 </script>
+<!-- Learn...Wow! extras: Get More Interesting Facts + the Google line (shared file in the answer-man project) -->
+<script>window.lwMore=window.lwMore||function(b){var t=b.textContent;b.textContent="Please try again in a moment";setTimeout(function(){b.textContent=t},2500)};</script>
+<script src="https://answer-man.vercel.app/lw-extras.js" defer></script>
 </body>
 </html>
