@@ -4,9 +4,8 @@
 //
 // Vercel settings:
 //   GEMINI_API_KEY        required (your Google AI Studio key)
-//   GEMINI_IMAGE_MODEL    optional (default gemini-2.5-flash-image)
+// Which picture AI is used comes from the LearnWow master setting (see _picture.js).
 
-const IMAGE_MODEL = process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
 const BAD = /\b(nude|naked|nsfw|sex|erotic|corpse|gore|blood|weapon|gun|bomb|explosive|execution|torture|drug)\b/i;
 
 module.exports = async (req, res) => {
@@ -30,17 +29,10 @@ module.exports = async (req, res) => {
     ? [{ text: `Edit this picture. Make this change: ${change}\nKeep everything else the same unless the change says otherwise. The picture shows: ${prompt}\n${rules}` }, { inline_data: { mime_type: edit.type, data: edit.data } }]
     : [{ text: prompt + "\n\n" + rules }];
   try {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL}:generateContent`, {
-      method: "POST",
-      headers: { "x-goog-api-key": process.env.GEMINI_API_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { responseModalities: ["TEXT", "IMAGE"] } }),
-    });
-    const data = await r.json();
-    if (!r.ok) { console.error("gemini error:", JSON.stringify(data).slice(0, 400)); return json(res, 502, { error: "The picture couldn't be made this time. Please try again." }); }
-    const outParts = (data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
-    const img = outParts.map(p => p.inlineData || p.inline_data).find(d => d && d.data);
-    if (!img) return json(res, 200, { declined: true, error: "The picture AI couldn't make this one. Try again, or try another topic." });
-    return json(res, 200, { type: img.mimeType || img.mime_type || "image/png", data: img.data });
+    const pic = await require("./_picture").draw(parts, String(body.model || ""));
+    if (pic.failed) return json(res, 502, { error: "The picture couldn't be made this time. Please try again." });
+    if (pic.declined) return json(res, 200, { declined: true, error: "The picture AI couldn't make this one. Try again, or try another topic." });
+    return json(res, 200, pic);
   } catch (e) {
     console.error("aiimage error:", e && e.message);
     return json(res, 502, { error: "The picture couldn't be made this time. Please try again." });
